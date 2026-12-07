@@ -15,6 +15,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN, LOGGER_NAME
 from .coordinator import FamilyLinkDataUpdateCoordinator
 from .entity_helpers import async_setup_dynamic_device_entities
+from .permissions import async_check_entity_action
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -126,6 +127,7 @@ class FamilyLinkTimeBonusButton(CoordinatorEntity, ButtonEntity):
 
 	async def async_press(self) -> None:
 		"""Handle the button press."""
+		await async_check_entity_action(self)
 		if self.coordinator.client is None:
 			_LOGGER.error("Cannot add time bonus: client not connected")
 			return
@@ -208,6 +210,7 @@ class CancelTimeBonusButton(CoordinatorEntity, ButtonEntity):
 
 	async def async_press(self) -> None:
 		"""Handle the button press - cancel active bonus."""
+		await async_check_entity_action(self)
 		# Get the override_id from coordinator data
 		override_id = None
 
@@ -295,6 +298,7 @@ class RingDeviceButton(CoordinatorEntity, ButtonEntity):
 
 	async def async_press(self) -> None:
 		"""Handle the button press - ring the device."""
+		await async_check_entity_action(self)
 		if self.coordinator.client is None:
 			_LOGGER.error("Cannot ring device: client not connected")
 			return

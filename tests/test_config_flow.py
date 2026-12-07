@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 from homeassistant import config_entries
+from homeassistant.auth.const import GROUP_ID_USER
 from homeassistant.const import CONF_NAME
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.familylink.const import (
+	CONF_ALLOWED_USERS,
 	CONF_AUTH_URL,
 	CONF_ENABLE_LOCATION_TRACKING,
 	CONF_SCHEDULE_TIMEZONE,
@@ -343,6 +345,7 @@ async def test_options_flow_updates_options_and_rejects_invalid_timezone(hass):
 
 	assert result["type"] is FlowResultType.CREATE_ENTRY
 	assert result["data"] == {
+		CONF_ALLOWED_USERS: [],
 		"auto_refresh_location_when_stale": False,
 		"location_update_interval": 300,
 		"location_max_age": 300,
@@ -351,3 +354,21 @@ async def test_options_flow_updates_options_and_rejects_invalid_timezone(hass):
 		CONF_ENABLE_LOCATION_TRACKING: True,
 		CONF_SCHEDULE_TIMEZONE: "UTC",
 	}
+
+
+async def test_options_flow_saves_allowed_non_admin_users(hass, hass_admin_user):
+	"""The allowlist can select an active user and retain a saved missing ID."""
+	user = await hass.auth.async_create_user("Parent", group_ids=[GROUP_ID_USER])
+	entry = MockConfigEntry(domain=DOMAIN, options={CONF_ALLOWED_USERS: ["missing-user"]})
+	entry.add_to_hass(hass)
+
+	result = await hass.config_entries.options.async_init(entry.entry_id)
+	choices = result["data_schema"].schema[CONF_ALLOWED_USERS].config["options"]
+	assert {"value": user.id, "label": "Parent"} in choices
+	assert {"value": "missing-user", "label": "missing-user"} in choices
+
+	result = await hass.config_entries.options.async_configure(
+		result["flow_id"], {CONF_ALLOWED_USERS: [user.id]}
+	)
+	assert result["type"] is FlowResultType.CREATE_ENTRY
+	assert result["data"][CONF_ALLOWED_USERS] == [user.id]

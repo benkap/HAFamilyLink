@@ -2,6 +2,14 @@
 
 This integration provides several services to control supervised devices: app management, time limits, and bedtime schedules.
 
+## Permissions and app targeting
+
+Administrators and system automations can call Family Link actions with raw IDs. A non-admin action must name one Family Link `entity_id` that the user may control. In the integration options, **Users allowed to control Family Link** can further restrict write access, including device switches and buttons. An empty list uses Home Assistant's entity permissions.
+
+For the five app actions below, specify `entity_id` or `child_id` to act on one child. Set `all_children: true` for an intentional batch as an administrator or system automation. Existing automations that omitted the target need one of these fields.
+
+The authorization and targeting rules are adapted from noiwid/HAFamilyLink. [Service authorization](https://github.com/noiwid/HAFamilyLink/commit/293cdffd5d3122cf0a8525ab826fcaad6a35b9e0) · [Allowed users](https://github.com/noiwid/HAFamilyLink/commit/34b7a1e0426e5a5900a3eb9c3a6413dde605e779) · [Explicit targeting](https://github.com/noiwid/HAFamilyLink/commit/5925ac32cfa130d458950c258634a858dfca8d77)
+
 ## 📱 App Management Services
 
 ### 1. `familylink.block_device_for_school`
@@ -27,6 +35,7 @@ data:
   whitelist:
     - com.example.educationalapp
     - com.microsoft.teams
+  all_children: true
 ```
 
 ---
@@ -34,22 +43,24 @@ data:
 ### 2. `familylink.unblock_all_apps`
 Unblocks all apps to end school mode and restore normal device usage.
 
-**Parameters:** None
+See the app targeting rules above for the required target.
 
 **Example:**
 ```yaml
 service: familylink.unblock_all_apps
+data:
+  all_children: true
 ```
 
 ---
 
 ### 3. `familylink.block_app`
-Blocks a specific app by its package name. If no child is specified, blocks the app for **ALL supervised children**.
+Blocks a specific app by its package name.
 
 **Parameters:**
 - `package_name` (required): Android package name (e.g., `com.youtube.android`)
 - `entity_id` (optional): Select any Family Link entity for this child
-- `child_id` (optional): Child's user ID - if not specified, applies to ALL children
+- `child_id` (optional): Child's user ID
 
 **Examples:**
 ```yaml
@@ -57,6 +68,7 @@ Blocks a specific app by its package name. If no child is specified, blocks the 
 service: familylink.block_app
 data:
   package_name: com.youtube.android
+  all_children: true
 
 # Block YouTube for a specific child
 service: familylink.block_app
@@ -68,12 +80,12 @@ data:
 ---
 
 ### 4. `familylink.unblock_app`
-Unblocks a specific app by its package name. If no child is specified, unblocks the app for **ALL supervised children**.
+Unblocks a specific app by its package name.
 
 **Parameters:**
 - `package_name` (required): Android package name
 - `entity_id` (optional): Select any Family Link entity for this child
-- `child_id` (optional): Child's user ID - if not specified, applies to ALL children
+- `child_id` (optional): Child's user ID
 
 **Examples:**
 ```yaml
@@ -81,6 +93,7 @@ Unblocks a specific app by its package name. If no child is specified, unblocks 
 service: familylink.unblock_app
 data:
   package_name: com.youtube.android
+  all_children: true
 
 # Unblock YouTube for a specific child
 service: familylink.unblock_app
@@ -92,7 +105,7 @@ data:
 ---
 
 ### 5. `familylink.set_app_daily_limit`
-Sets a daily time limit for a specific app. If no child is specified, applies to **ALL supervised children**.
+Sets a daily time limit for a specific app.
 
 Google Family Link has 4 distinct app states:
 1. **Blocked** - App completely unavailable (`block_app` service)
@@ -108,7 +121,7 @@ Google Family Link has 4 distinct app states:
   - `0` = **Blocked** (0 minutes allowed for today)
   - `1-1440` = **Set limit** (time limit in minutes)
 - `entity_id` (optional): Select any Family Link entity for this child
-- `child_id` (optional): Child's user ID - if not specified, applies to ALL children
+- `child_id` (optional): Child's user ID
 
 **Examples:**
 ```yaml
@@ -117,6 +130,7 @@ service: familylink.set_app_daily_limit
 data:
   package_name: com.zhiliaoapp.musically
   minutes: 60
+  all_children: true
 
 # Set TikTok to 45 minutes for a specific child
 service: familylink.set_app_daily_limit
@@ -130,12 +144,14 @@ service: familylink.set_app_daily_limit
 data:
   package_name: com.zhiliaoapp.musically
   minutes: -1
+  all_children: true
 
 # Set app to unlimited time (ignores device limits)
 service: familylink.set_app_daily_limit
 data:
   package_name: com.zhiliaoapp.musically
   minutes: -2
+  all_children: true
 ```
 
 ---
@@ -311,6 +327,7 @@ automation:
         data:
           whitelist:
             - com.microsoft.teams  # Allow Teams for school
+          all_children: true
       - service: notify.mobile_app_parent_phone
         data:
           title: "School Mode Activated"
@@ -331,6 +348,8 @@ automation:
           - fri
     action:
       - service: familylink.unblock_all_apps
+        data:
+          all_children: true
       - service: notify.mobile_app_parent_phone
         data:
           title: "School Mode Ended"
@@ -349,9 +368,11 @@ automation:
       - service: familylink.block_app
         data:
           package_name: com.youtube.android
+          all_children: true
       - service: familylink.block_app
         data:
           package_name: com.google.android.youtube
+          all_children: true
 
   - alias: "Unblock YouTube in the morning"
     trigger:
@@ -361,9 +382,11 @@ automation:
       - service: familylink.unblock_app
         data:
           package_name: com.youtube.android
+          all_children: true
       - service: familylink.unblock_app
         data:
           package_name: com.google.android.youtube
+          all_children: true
 ```
 
 ### Automation: Block based on screen time
@@ -380,6 +403,8 @@ automation:
         above: 120  # 2 hours in minutes
     action:
       - service: familylink.block_device_for_school
+        data:
+          all_children: true
       - service: notify.mobile_app_parent_phone
         data:
           title: "Screen Time Limit Reached"
@@ -442,7 +467,7 @@ automation:
 
 4. **Persistence:** Blocks persist until you manually unblock or via automation
 
-5. **Multiple children:** App control services (`block_app`, `unblock_app`, `set_app_daily_limit`) apply to **ALL children** by default. Specify `entity_id` or `child_id` to target a specific child.
+5. **Multiple children** require explicit `all_children: true` for batch app actions.
 
 ---
 
@@ -502,6 +527,8 @@ automation:
         weekday: [mon, tue, wed, thu, fri]
     action:
       - service: familylink.block_device_for_school
+        data:
+          all_children: true
       - service: notify.parent
         data:
           message: "📚 School mode activated"
@@ -516,6 +543,8 @@ automation:
         weekday: [mon, tue, wed, thu, fri]
     action:
       - service: familylink.unblock_all_apps
+        data:
+          all_children: true
       - service: notify.parent
         data:
           message: "✅ School mode disabled"
@@ -528,6 +557,8 @@ automation:
         at: "21:00:00"
     action:
       - service: familylink.block_device_for_school
+        data:
+          all_children: true
       - service: notify.parent
         data:
           message: "😴 Bedtime - Phone locked"
@@ -539,6 +570,8 @@ automation:
         at: "07:00:00"
     action:
       - service: familylink.unblock_all_apps
+        data:
+          all_children: true
       - service: notify.parent
         data:
           message: "☀️ Good morning - Phone unlocked"
@@ -552,6 +585,8 @@ automation:
         above: 180  # 3 hours
     action:
       - service: familylink.block_device_for_school
+        data:
+          all_children: true
       - service: notify.parent
         data:
           title: "⏱️ Time limit reached"

@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- A read-only Family Link dashboard card with combined screen time, per-device summaries, and daily and hourly Recorder charts.
+- An optional list of non-admin users allowed to control Family Link.
+
+### Changed
+- App actions require one child or explicit `all_children: true`. Non-admin service calls must target a Family Link entity the caller may control.
+- Usage and daily policy fallbacks expire after 15 minutes or at midnight. Each Google endpoint ages independently.
+
 ## [1.6.0] - 2026-12-07
 
 ### Added

@@ -34,7 +34,9 @@ from .const import (
 	SERVICE_UNBLOCK_APP,
 )
 from .coordinator import FamilyLinkDataUpdateCoordinator
+from .dashboard import async_register_dashboard
 from .exceptions import FamilyLinkException, LocationError, ScheduleUpdatePartialError
+from .permissions import async_verify_service_call
 from .schedules import parse_time_string
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
@@ -57,34 +59,29 @@ def _valid_schedule_time(value: str) -> str:
 	return value
 
 # Service schemas
-SCHEMA_BLOCK_DEVICE_FOR_SCHOOL = vol.Schema({
-	vol.Optional("whitelist"): vol.All(cv.ensure_list, [cv.string]),
+_APP_TARGET = {
 	vol.Optional("entity_id"): cv.entity_id,
 	vol.Optional("child_id"): cv.string,
+	vol.Optional("all_children", default=False): cv.boolean,
+}
+SCHEMA_BLOCK_DEVICE_FOR_SCHOOL = vol.Schema({
+	**_APP_TARGET,
+	vol.Optional("whitelist"): vol.All(cv.ensure_list, [cv.string]),
 })
 
-SCHEMA_UNBLOCK_ALL_APPS = vol.Schema({
-	vol.Optional("entity_id"): cv.entity_id,
-	vol.Optional("child_id"): cv.string,
-})
+SCHEMA_UNBLOCK_ALL_APPS = vol.Schema(_APP_TARGET)
 
 SCHEMA_BLOCK_APP = vol.Schema({
+	**_APP_TARGET,
 	vol.Required("package_name"): cv.string,
-	vol.Optional("entity_id"): cv.entity_id,
-	vol.Optional("child_id"): cv.string,
 })
 
-SCHEMA_UNBLOCK_APP = vol.Schema({
-	vol.Required("package_name"): cv.string,
-	vol.Optional("entity_id"): cv.entity_id,
-	vol.Optional("child_id"): cv.string,
-})
+SCHEMA_UNBLOCK_APP = SCHEMA_BLOCK_APP
 
 SCHEMA_SET_APP_DAILY_LIMIT = vol.Schema({
+	**_APP_TARGET,
 	vol.Required("package_name"): cv.string,
 	vol.Required("minutes"): vol.All(vol.Coerce(int), vol.Range(min=-2, max=1440)),
-	vol.Optional("entity_id"): cv.entity_id,
-	vol.Optional("child_id"): cv.string,
 })
 
 # Time management service schemas
@@ -194,6 +191,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 		# Register services
 		await async_setup_services(hass, coordinator)
+		await async_register_dashboard(hass)
 
 		_LOGGER.info("Successfully set up Family Link integration")
 		return True
@@ -247,22 +245,43 @@ def extract_ids_from_entity(hass: HomeAssistant, entity_id: str | None, require_
 async def async_setup_services(hass: HomeAssistant, coordinator: FamilyLinkDataUpdateCoordinator) -> None:
 	"""Set up services for Family Link."""
 
+	def register_service(name, handler, *, schema):
+		async def guarded(call: ServiceCall) -> None:
+			if call.context.user_id is not None:
+				await async_verify_service_call(hass, coordinator.entry, call)
+			await handler(call)
+
+		hass.services.async_register(DOMAIN, name, guarded, schema=schema)
+
 	def _require_client():
 		"""Raise if the API client is not available."""
 		if coordinator.client is None:
 			raise FamilyLinkException("Family Link client is not connected. Please re-authenticate via the add-on.")
 
+	def _app_child(call: ServiceCall) -> str | None:
+		"""Resolve one child, or require all_children for the batch path."""
+		child_id = call.data.get("child_id")
+		if child_id is not None:
+			child_id = child_id.strip()
+			if not child_id or child_id.lower() == "none":
+				raise HomeAssistantError("The app action target must identify a child")
+		if entity_id := call.data.get("entity_id"):
+			try:
+				_, resolved = extract_ids_from_entity(hass, entity_id)
+			except ValueError as err:
+				raise HomeAssistantError("The app action target does not exist") from err
+			if not resolved or (child_id and child_id != resolved):
+				raise HomeAssistantError("The app action target must identify the same child")
+			child_id = resolved
+		if bool(child_id) == call.data["all_children"]:
+			raise HomeAssistantError("Select one child or explicitly set all_children: true")
+		return child_id
+
 	async def handle_block_device_for_school(call: ServiceCall) -> None:
 		"""Handle block_device_for_school service call."""
 		_require_client()
 		whitelist = call.data.get("whitelist")
-		entity_id = call.data.get("entity_id")
-		child_id = call.data.get("child_id")
-
-		# If entity_id provided, extract child_id from entity attributes
-		if entity_id and not child_id:
-			_, extracted_child_id = extract_ids_from_entity(hass, entity_id)
-			child_id = extracted_child_id
+		child_id = _app_child(call)
 
 		try:
 			if child_id:
@@ -298,13 +317,7 @@ async def async_setup_services(hass: HomeAssistant, coordinator: FamilyLinkDataU
 	async def handle_unblock_all_apps(call: ServiceCall) -> None:
 		"""Handle unblock_all_apps service call."""
 		_require_client()
-		entity_id = call.data.get("entity_id")
-		child_id = call.data.get("child_id")
-
-		# If entity_id provided, extract child_id from entity attributes
-		if entity_id and not child_id:
-			_, extracted_child_id = extract_ids_from_entity(hass, entity_id)
-			child_id = extracted_child_id
+		child_id = _app_child(call)
 
 		try:
 			if child_id:
@@ -334,13 +347,7 @@ async def async_setup_services(hass: HomeAssistant, coordinator: FamilyLinkDataU
 		"""Handle block_app service call."""
 		_require_client()
 		package_name = call.data["package_name"]
-		entity_id = call.data.get("entity_id")
-		child_id = call.data.get("child_id")
-
-		# If entity_id provided, extract child_id from entity attributes
-		if entity_id and not child_id:
-			_, extracted_child_id = extract_ids_from_entity(hass, entity_id)
-			child_id = extracted_child_id
+		child_id = _app_child(call)
 
 		try:
 			if child_id:
@@ -380,13 +387,7 @@ async def async_setup_services(hass: HomeAssistant, coordinator: FamilyLinkDataU
 		"""Handle unblock_app service call."""
 		_require_client()
 		package_name = call.data["package_name"]
-		entity_id = call.data.get("entity_id")
-		child_id = call.data.get("child_id")
-
-		# If entity_id provided, extract child_id from entity attributes
-		if entity_id and not child_id:
-			_, extracted_child_id = extract_ids_from_entity(hass, entity_id)
-			child_id = extracted_child_id
+		child_id = _app_child(call)
 
 		try:
 			if child_id:
@@ -427,13 +428,7 @@ async def async_setup_services(hass: HomeAssistant, coordinator: FamilyLinkDataU
 		_require_client()
 		package_name = call.data["package_name"]
 		minutes = call.data["minutes"]
-		entity_id = call.data.get("entity_id")
-		child_id = call.data.get("child_id")
-
-		# If entity_id provided, extract child_id from entity attributes
-		if entity_id and not child_id:
-			_, extracted_child_id = extract_ids_from_entity(hass, entity_id)
-			child_id = extracted_child_id
+		child_id = _app_child(call)
 
 		try:
 			if child_id:
@@ -827,36 +822,31 @@ async def async_setup_services(hass: HomeAssistant, coordinator: FamilyLinkDataU
 				raise HomeAssistantError(f"Location refresh failed: {err.code}") from None
 
 	# Register services
-	hass.services.async_register(
-		DOMAIN,
+	register_service(
 		SERVICE_BLOCK_DEVICE_FOR_SCHOOL,
 		handle_block_device_for_school,
 		schema=SCHEMA_BLOCK_DEVICE_FOR_SCHOOL,
 	)
 
-	hass.services.async_register(
-		DOMAIN,
+	register_service(
 		SERVICE_UNBLOCK_ALL_APPS,
 		handle_unblock_all_apps,
 		schema=SCHEMA_UNBLOCK_ALL_APPS,
 	)
 
-	hass.services.async_register(
-		DOMAIN,
+	register_service(
 		SERVICE_BLOCK_APP,
 		handle_block_app,
 		schema=SCHEMA_BLOCK_APP,
 	)
 
-	hass.services.async_register(
-		DOMAIN,
+	register_service(
 		SERVICE_UNBLOCK_APP,
 		handle_unblock_app,
 		schema=SCHEMA_UNBLOCK_APP,
 	)
 
-	hass.services.async_register(
-		DOMAIN,
+	register_service(
 		SERVICE_SET_APP_DAILY_LIMIT,
 		handle_set_app_daily_limit,
 		schema=SCHEMA_SET_APP_DAILY_LIMIT,
@@ -894,92 +884,79 @@ async def async_setup_services(hass: HomeAssistant, coordinator: FamilyLinkDataU
 			raise
 
 	# Register time management services
-	hass.services.async_register(
-		DOMAIN,
+	register_service(
 		SERVICE_ADD_TIME_BONUS,
 		handle_add_time_bonus,
 		schema=SCHEMA_ADD_TIME_BONUS,
 	)
 
-	hass.services.async_register(
-		DOMAIN,
+	register_service(
 		SERVICE_ENABLE_BEDTIME,
 		handle_enable_bedtime,
 		schema=SCHEMA_ENABLE_BEDTIME,
 	)
 
-	hass.services.async_register(
-		DOMAIN,
+	register_service(
 		SERVICE_DISABLE_BEDTIME,
 		handle_disable_bedtime,
 		schema=SCHEMA_DISABLE_BEDTIME,
 	)
 
-	hass.services.async_register(
-		DOMAIN,
+	register_service(
 		SERVICE_ENABLE_SCHOOL_TIME,
 		handle_enable_school_time,
 		schema=SCHEMA_ENABLE_SCHOOL_TIME,
 	)
 
-	hass.services.async_register(
-		DOMAIN,
+	register_service(
 		SERVICE_DISABLE_SCHOOL_TIME,
 		handle_disable_school_time,
 		schema=SCHEMA_DISABLE_SCHOOL_TIME,
 	)
 
-	hass.services.async_register(
-		DOMAIN,
+	register_service(
 		SERVICE_ENABLE_DAILY_LIMIT,
 		handle_enable_daily_limit,
 		schema=SCHEMA_ENABLE_DAILY_LIMIT,
 	)
 
-	hass.services.async_register(
-		DOMAIN,
+	register_service(
 		SERVICE_DISABLE_DAILY_LIMIT,
 		handle_disable_daily_limit,
 		schema=SCHEMA_DISABLE_DAILY_LIMIT,
 	)
 
-	hass.services.async_register(
-		DOMAIN,
+	register_service(
 		SERVICE_SET_DAILY_LIMIT,
 		handle_set_daily_limit,
 		schema=SCHEMA_SET_DAILY_LIMIT,
 	)
 
-	hass.services.async_register(
-		DOMAIN,
+	register_service(
 		SERVICE_SET_BEDTIME,
 		handle_set_bedtime,
 		schema=SCHEMA_SET_BEDTIME,
 	)
 
-	hass.services.async_register(
-		DOMAIN,
+	register_service(
 		SERVICE_SET_BEDTIME_SCHEDULE,
 		handle_set_bedtime_schedule,
 		schema=SCHEMA_SET_BEDTIME_SCHEDULE,
 	)
 
-	hass.services.async_register(
-		DOMAIN,
+	register_service(
 		SERVICE_SET_DAILY_LIMIT_SCHEDULE,
 		handle_set_daily_limit_schedule,
 		schema=SCHEMA_SET_DAILY_LIMIT_SCHEDULE,
 	)
 
-	hass.services.async_register(
-		DOMAIN,
+	register_service(
 		SERVICE_REFRESH_LOCATION,
 		handle_refresh_location,
 		schema=SCHEMA_REFRESH_LOCATION,
 	)
 
-	hass.services.async_register(
-		DOMAIN,
+	register_service(
 		SERVICE_RING_DEVICE,
 		handle_ring_device,
 		schema=SCHEMA_RING_DEVICE,

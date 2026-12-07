@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from homeassistant.helpers.update_coordinator import UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from custom_components.familylink.const import DEVICE_LOCK_ACTION
 from custom_components.familylink.coordinator import (
@@ -442,7 +444,8 @@ async def test_fetch_data_restores_cached_child_data_when_child_calls_fail(
 	"""Transient child-level fetch failures keep cached devices and sensors alive."""
 	coordinator = _coordinator(hass, mock_config_entry)
 	coordinator._location_tracking_enabled = False
-	coordinator._last_known_data = deepcopy(sample_coordinator_data)
+	coordinator._read_at = {(TEST_CHILD_ID, endpoint): dt_util.now() for endpoint in ("apps", "rules", "applied", "screen")}
+	coordinator._remember_data(deepcopy(sample_coordinator_data))
 	coordinator.client = _client(
 		async_get_apps_and_usage=AsyncMock(side_effect=RuntimeError("apps down")),
 		async_get_time_limit=AsyncMock(side_effect=RuntimeError("limits down")),
@@ -487,7 +490,8 @@ async def test_fetch_data_keeps_successful_child_when_sibling_uses_cached_data(
 
 	coordinator = _coordinator(hass, mock_config_entry)
 	coordinator._location_tracking_enabled = False
-	coordinator._last_known_data = {"children_data": [cached_child]}
+	coordinator._read_at = {(OTHER_CHILD_ID, endpoint): dt_util.now() for endpoint in ("apps", "rules", "applied", "screen")}
+	coordinator._remember_data({"children_data": [cached_child]})
 	coordinator.client = _client(
 		async_get_family_members=AsyncMock(
 			return_value={
@@ -686,7 +690,7 @@ async def test_update_data_uses_last_known_data_after_familylink_error(
 ):
 	"""A later API failure returns the last successful payload."""
 	coordinator = _coordinator(hass, mock_config_entry)
-	coordinator._last_known_data = deepcopy(sample_coordinator_data)
+	coordinator._remember_data(deepcopy(sample_coordinator_data))
 	coordinator._async_fetch_data = AsyncMock(
 		side_effect=FamilyLinkException("temporary failure")
 	)
@@ -764,3 +768,84 @@ def test_pending_time_limit_state_expires(hass, mock_config_entry, monkeypatch):
 	now = 1006.0
 	assert coordinator.get_pending_time_limit_state(TEST_CHILD_ID, "bedtime") is None
 	assert "bedtime" not in coordinator._pending_time_limit_states[TEST_CHILD_ID]
+
+
+@pytest.mark.parametrize("expiry", [timedelta(minutes=15), timedelta(minutes=3)])
+async def test_endpoint_cache_expires_despite_healthy_rules(hass, mock_config_entry, monkeypatch, expiry):
+	"""A fresh rules read cannot renew usage or applied policy, including across midnight."""
+	coordinator = _coordinator(hass, mock_config_entry)
+	coordinator._location_tracking_enabled = False
+	coordinator.client = _client()
+	start = dt_util.parse_datetime("2026-07-08T23:57:00+00:00")
+	if expiry == timedelta(minutes=15):
+		start -= timedelta(hours=2)
+	now = start
+	monkeypatch.setattr(dt_util, "now", lambda: now)
+
+	first = (await coordinator._async_update_data())["children_data"][0]
+	assert first["screen_time"] is not None
+	assert first["daily_limit_enabled"] is True
+	for method in ("async_get_apps_and_usage", "async_get_applied_time_limits"):
+		getattr(coordinator.client, method).side_effect = FamilyLinkException("offline")
+
+	now = start + expiry - timedelta(seconds=1)
+	cached = (await coordinator._async_update_data())["children_data"][0]
+	assert cached["apps"] == first["apps"]
+	assert cached["screen_time"] == first["screen_time"]
+	assert cached["daily_limit_enabled"] is True
+
+	now = start + expiry
+	expired = (await coordinator._async_update_data())["children_data"][0]
+	assert expired["apps"] == []
+	assert expired["screen_time"] is None
+	assert expired["devices_time_data"] == {}
+	assert expired["daily_limit_enabled"] is None
+	assert expired["devices"][0]["id"] == TEST_DEVICE_ID
+	assert expired["devices"][0]["locked"] is True
+	assert expired["bedtime_schedule"] == first["bedtime_schedule"]
+	coordinator.client.async_get_daily_screen_time.assert_awaited_once()
+
+
+async def test_full_fallback_respects_original_endpoint_age(hass, mock_config_entry, monkeypatch):
+	"""An outage in family members cannot extend a reused endpoint's data."""
+	coordinator = _coordinator(hass, mock_config_entry)
+	coordinator._location_tracking_enabled = False
+	coordinator.client = _client()
+	start = dt_util.parse_datetime("2026-07-08T12:00:00+00:00")
+	now = start
+	monkeypatch.setattr(dt_util, "now", lambda: now)
+
+	await coordinator._async_update_data()
+	now += timedelta(minutes=14)
+	coordinator.client.async_get_time_limit.side_effect = FamilyLinkException("rules offline")
+	partial = await coordinator._async_update_data()
+	assert partial["children_data"][0]["bedtime_enabled_today"] is False
+
+	coordinator.client.async_get_family_members.side_effect = FamilyLinkException("members offline")
+	assert await coordinator._async_update_data() == partial
+
+	now += timedelta(minutes=1)
+	with pytest.raises(UpdateFailed, match="Could not read the family members"):
+		await coordinator._async_update_data()
+
+
+async def test_screen_parse_failure_and_expired_rules_leave_unknown_values(
+	hass, mock_config_entry, monkeypatch
+):
+	"""Fresh app data can outlive a failed usage calculation or rules request."""
+	coordinator = _coordinator(hass, mock_config_entry)
+	coordinator._location_tracking_enabled = False
+	coordinator.client = _client()
+	now = dt_util.parse_datetime("2026-07-08T12:00:00+00:00")
+	monkeypatch.setattr(dt_util, "now", lambda: now)
+
+	await coordinator._async_update_data()
+	coordinator.client.async_get_daily_screen_time.side_effect = ValueError("invalid usage")
+	coordinator.client.async_get_time_limit.side_effect = FamilyLinkException("rules offline")
+	now += timedelta(minutes=15)
+
+	child = (await coordinator._async_update_data())["children_data"][0]
+	assert child["apps"]
+	assert child["screen_time"] is None
+	assert child["bedtime_schedule"] is None
+	assert child["bedtime_enabled_today"] is True

@@ -19,6 +19,7 @@ This fork builds on [noiwid/HAFamilyLink](https://github.com/noiwid/HAFamilyLink
 - [Docker Standalone Guide](docs/DOCKER_STANDALONE.md)
 - [Services](docs/SERVICES.md)
 - [Example Automations](docs/AUTOMATIONS.md)
+- [Read-only Dashboard](docs/DASHBOARD.md)
 - [Advanced Reference](docs/REFERENCE.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
@@ -57,6 +58,7 @@ Configuration is done in the Home Assistant UI. YAML configuration is not suppor
 - **Timeout**: API request timeout; default is 30 seconds
 - **GPS location tracking**: optional and disabled by default
 - **Schedule timezone**: optional override for schedule day calculations
+- **Users allowed to control Family Link** limits non-admin write access. [Service permissions](docs/SERVICES.md#permissions-and-app-targeting)
 
 To change options later, open **Settings > Devices & Services**, find Family Link, and click **Configure**.
 

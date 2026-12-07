@@ -125,7 +125,7 @@ async def test_update_data_returns_last_known_data_for_transient_errors(
 	"""Transient fetch failures keep entities backed by the last successful data."""
 	coordinator = _coordinator(hass, mock_config_entry)
 	cached_data = deepcopy(sample_coordinator_data)
-	coordinator._last_known_data = cached_data
+	coordinator._remember_data(cached_data)
 	coordinator._async_fetch_data = AsyncMock(side_effect=exception)
 
 	assert await coordinator._async_update_data() == cached_data
@@ -138,7 +138,7 @@ async def test_update_data_retry_failure_keeps_cache_and_resets_retry_flag(
 	"""A non-auth failure after session refresh does not replace cached data."""
 	coordinator = _coordinator(hass, mock_config_entry)
 	cached_data = deepcopy(sample_coordinator_data)
-	coordinator._last_known_data = cached_data
+	coordinator._remember_data(cached_data)
 	coordinator._async_fetch_data = AsyncMock(
 		side_effect=[SessionExpiredError("expired"), RuntimeError("still down")]
 	)
@@ -253,11 +253,8 @@ async def test_fetch_data_apps_failure_without_cache_keeps_child_without_stale_d
 	assert child["app_usage_sessions"] == []
 	assert child["devices"] == []
 	assert child["devices_time_data"] == {}
-	assert child["screen_time"]["formatted"] == "00:00:00"
+	assert child["screen_time"] is None
 	assert child["daily_limit_enabled"] is False
 	assert coordinator._devices == {}
 	coordinator.client.async_update_google_schedule_timezone_from_devices.assert_not_awaited()
-	coordinator.client.async_get_daily_screen_time.assert_awaited_once_with(
-		account_id=TEST_CHILD_ID,
-		data=None,
-	)
+	coordinator.client.async_get_daily_screen_time.assert_not_awaited()

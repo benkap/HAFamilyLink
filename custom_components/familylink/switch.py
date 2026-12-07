@@ -26,6 +26,7 @@ from .const import (
 )
 from .coordinator import FamilyLinkDataUpdateCoordinator
 from .entity_helpers import async_setup_dynamic_device_entities
+from .permissions import async_check_entity_action
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -248,6 +249,7 @@ class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
 
 	async def async_turn_on(self) -> None:
 		"""Unlock device (bypass restrictions without disabling bedtime/daily_limit)."""
+		await async_check_entity_action(self)
 		_LOGGER.info("Unlocking device %s for child %s (bypass restrictions)", self._device_id, self._child_name)
 
 		# Note: coordinator.async_control_device already schedules a refresh on success
@@ -262,6 +264,7 @@ class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
 
 	async def async_turn_off(self) -> None:
 		"""Lock device (cancel bonus if active, then lock)."""
+		await async_check_entity_action(self)
 		if self.coordinator.client is None:
 			_LOGGER.error("Cannot lock device: client not connected")
 			return
@@ -324,7 +327,7 @@ class FamilyLinkBedtimeSwitch(CoordinatorEntity, SwitchEntity):
 		)
 
 	@property
-	def is_on(self) -> bool:
+	def is_on(self) -> bool | None:
 		"""Return True if bedtime is enabled for today.
 
 		Reads the effective state from appliedTimeLimits rather than the
@@ -343,9 +346,7 @@ class FamilyLinkBedtimeSwitch(CoordinatorEntity, SwitchEntity):
 					today = child_data.get("bedtime_enabled_today")
 					if today is not None:
 						return today
-					weekly = child_data.get("bedtime_enabled")
-					if weekly is not None:
-						return weekly
+					return child_data.get("bedtime_enabled", False)
 		return False
 
 	@property
@@ -360,6 +361,7 @@ class FamilyLinkBedtimeSwitch(CoordinatorEntity, SwitchEntity):
 
 	async def async_turn_on(self) -> None:
 		"""Enable bedtime."""
+		await async_check_entity_action(self)
 		if self.coordinator.client is None:
 			_LOGGER.error("Cannot enable bedtime: client not connected")
 			return
@@ -381,6 +383,7 @@ class FamilyLinkBedtimeSwitch(CoordinatorEntity, SwitchEntity):
 
 	async def async_turn_off(self) -> None:
 		"""Disable bedtime."""
+		await async_check_entity_action(self)
 		if self.coordinator.client is None:
 			_LOGGER.error("Cannot disable bedtime: client not connected")
 			return
@@ -430,7 +433,7 @@ class FamilyLinkSchoolTimeSwitch(CoordinatorEntity, SwitchEntity):
 		)
 
 	@property
-	def is_on(self) -> bool:
+	def is_on(self) -> bool | None:
 		"""Return True if school time is enabled for today.
 
 		Reads the effective state from appliedTimeLimits rather than the
@@ -449,9 +452,7 @@ class FamilyLinkSchoolTimeSwitch(CoordinatorEntity, SwitchEntity):
 					today = child_data.get("school_time_enabled_today")
 					if today is not None:
 						return today
-					weekly = child_data.get("school_time_enabled")
-					if weekly is not None:
-						return weekly
+					return child_data.get("school_time_enabled", False)
 		return False
 
 	@property
@@ -466,6 +467,7 @@ class FamilyLinkSchoolTimeSwitch(CoordinatorEntity, SwitchEntity):
 
 	async def async_turn_on(self) -> None:
 		"""Enable school time."""
+		await async_check_entity_action(self)
 		if self.coordinator.client is None:
 			_LOGGER.error("Cannot enable school time: client not connected")
 			return
@@ -486,6 +488,7 @@ class FamilyLinkSchoolTimeSwitch(CoordinatorEntity, SwitchEntity):
 
 	async def async_turn_off(self) -> None:
 		"""Disable school time."""
+		await async_check_entity_action(self)
 		if self.coordinator.client is None:
 			_LOGGER.error("Cannot disable school time: client not connected")
 			return
@@ -534,7 +537,7 @@ class FamilyLinkDailyLimitSwitch(CoordinatorEntity, SwitchEntity):
 		)
 
 	@property
-	def is_on(self) -> bool:
+	def is_on(self) -> bool | None:
 		"""Return True if daily limit is enabled."""
 		# Check for pending state first (takes precedence for 5 seconds after change)
 		pending_state = self.coordinator.get_pending_time_limit_state(self._child_id, "daily_limit")
@@ -545,10 +548,7 @@ class FamilyLinkDailyLimitSwitch(CoordinatorEntity, SwitchEntity):
 		if self.coordinator.data and "children_data" in self.coordinator.data:
 			for child_data in self.coordinator.data["children_data"]:
 				if child_data["child_id"] == self._child_id:
-					daily_limit_enabled = child_data.get("daily_limit_enabled")
-					if daily_limit_enabled is not None:
-						return daily_limit_enabled
-		# Default to False if unknown
+					return child_data.get("daily_limit_enabled", False)
 		return False
 
 	@property
@@ -563,6 +563,7 @@ class FamilyLinkDailyLimitSwitch(CoordinatorEntity, SwitchEntity):
 
 	async def async_turn_on(self) -> None:
 		"""Enable daily limit."""
+		await async_check_entity_action(self)
 		if self.coordinator.client is None:
 			_LOGGER.error("Cannot enable daily limit: client not connected")
 			return
@@ -583,6 +584,7 @@ class FamilyLinkDailyLimitSwitch(CoordinatorEntity, SwitchEntity):
 
 	async def async_turn_off(self) -> None:
 		"""Disable daily limit."""
+		await async_check_entity_action(self)
 		if self.coordinator.client is None:
 			_LOGGER.error("Cannot disable daily limit: client not connected")
 			return

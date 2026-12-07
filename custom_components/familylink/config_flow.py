@@ -11,8 +11,10 @@ from homeassistant.const import CONF_NAME, CONF_URL
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import AbortFlow, FlowResult
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import selector
 
 from .const import (
+	CONF_ALLOWED_USERS,
 	CONF_AUTH_URL,
 	CONF_AUTO_REFRESH_LOCATION,
 	CONF_LOCATION_INTERVAL,
@@ -304,24 +306,40 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
 			except vol.Invalid:
 				return self.async_show_form(
 					step_id="init",
-					data_schema=self._options_schema(user_input),
+					data_schema=await self._options_schema(user_input),
 					errors={CONF_SCHEDULE_TIMEZONE: "invalid_timezone"},
 				)
+			if CONF_ALLOWED_USERS in self._config_entry.options:
+				user_input.setdefault(CONF_ALLOWED_USERS, self._config_entry.options[CONF_ALLOWED_USERS])
 			# Update the config entry with new options
 			return self.async_create_entry(title="", data=user_input)
 
 		return self.async_show_form(
 			step_id="init",
-			data_schema=self._options_schema(),
+			data_schema=await self._options_schema(),
 		)
 
-	def _options_schema(self, defaults: dict[str, Any] | None = None) -> vol.Schema:
+	async def _options_schema(self, defaults: dict[str, Any] | None = None) -> vol.Schema:
 		"""Return the options-flow schema."""
 		defaults = defaults or {}
 		current_options = self._config_entry.options
 		current_data = self._config_entry.data
+		selected = defaults.get(CONF_ALLOWED_USERS, current_options.get(CONF_ALLOWED_USERS, []))
+		users = {
+			user.id: user.name or user.id
+			for user in await self.hass.auth.async_get_users()
+			if user.is_active and not user.is_admin and not user.system_generated
+		}
+		for user_id in selected:
+			users.setdefault(user_id, user_id)
 		return vol.Schema({
 			**_location_schema({**current_data, **current_options, **defaults}),
+			vol.Optional(CONF_ALLOWED_USERS, default=selected): selector.SelectSelector(
+				selector.SelectSelectorConfig(
+					options=[{"value": user_id, "label": name} for user_id, name in users.items()],
+					multiple=True,
+				),
+			),
 			vol.Optional(
 				CONF_UPDATE_INTERVAL,
 				default=defaults.get(CONF_UPDATE_INTERVAL, current_options.get(

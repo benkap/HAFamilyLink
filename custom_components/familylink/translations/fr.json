@@ -7,6 +7,7 @@
 				"data": {
 						"update_interval": "Intervalle de mise à jour (secondes)",
 						"timeout": "Délai d'expiration des requêtes (secondes)",
+						"allowed_users": "Utilisateurs autorisés à contrôler Family Link",
 						"enable_location_tracking": "Activer le suivi GPS",
 						"auto_refresh_location_when_stale": "Actualiser automatiquement les positions anciennes",
 						"location_update_interval": "Intervalle de vérification de la position (secondes)",
@@ -15,6 +16,7 @@
 					},
 					"data_description": {
 						"update_interval": "Fréquence de récupération des données depuis Google (30-3600 secondes)",
+						"allowed_users": "Laissez ce champ vide pour utiliser les permissions d’entité de Home Assistant. Les administrateurs et les automatisations système sont toujours autorisés.",
 						"enable_location_tracking": "Active les entités de localisation et la lecture des positions en cache chez Google. Désactivé par défaut.",
 						"auto_refresh_location_when_stale": "Demande une nouvelle position si la mesure est trop ancienne. Peut réveiller l’appareil, consommer de la batterie ou afficher une notification Google. Nécessite le suivi de position.",
 						"location_update_interval": "Vérifie la position toutes les 30 à 3600 secondes, indépendamment des données d’usage et des restrictions.",

@@ -63,6 +63,8 @@ python -m venv /private/tmp/hafamilylink-release-venv
 
 ## Pull Requests
 
+Use descriptive public commit and pull request titles. Use a ticket prefix when a maintainer explicitly requests one for the change.
+
 Please include:
 
 - A short summary of the change.

@@ -43,6 +43,10 @@ The integration can read cookies from the auth service API. The cookie endpoint 
 5. Coordinator normalizes the response into Home Assistant entities.
 6. Services call Family Link write endpoints for locks, bonuses, app controls, and supported schedules.
 
+## Refresh and cache expiry
+
+A transient read failure can reuse cached usage and policy for up to 15 minutes on the same Home Assistant calendar date. Apps and usage, schedule rules, and applied limits expire independently. Known device identities and lock states remain available when the family list still loads. [Upstream cache source commit](https://github.com/noiwid/HAFamilyLink/commit/6499978e7503a9e4f518157d4b3b08f52babf2b5)
+
 ## API Endpoints Used
 
 These endpoints are reverse-engineered and may change without notice. Paths below are relative to the Google Kids Management API base.

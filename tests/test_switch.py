@@ -221,6 +221,9 @@ async def test_child_switches_use_pending_today_weekly_then_unknown_state(
 
 	pending_states.clear()
 	child_data[weekly_field] = None
+	assert entity.is_on is None
+
+	harness_coordinator.data["children_data"] = []
 	assert entity.is_on is False
 
 

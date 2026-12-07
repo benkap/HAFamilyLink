@@ -2,8 +2,13 @@
 
 block_device_for_school:
   name: Block Device for School
-  description: "Block all apps except essential ones to simulate device lock during school hours. If no child is specified, applies to ALL supervised children."
+  description: "Block all apps except essential ones to simulate device lock during school hours."
   fields:
+    all_children:
+      name: All Children
+      description: Apply this action to every supervised child. Choose this or use a single child target.
+      selector:
+        boolean: {}
     whitelist:
       name: Additional Whitelist
       description: Additional package names to keep allowed (beyond the default essential apps). Enter one package name per line.
@@ -16,14 +21,14 @@ block_device_for_school:
           multiple: true
     entity_id:
       name: Child Entity
-      description: Select any Family Link entity for this child (optional - if not specified, applies to ALL children)
+      description: Select any Family Link entity for this child
       required: false
       selector:
         entity:
           integration: familylink
     child_id:
       name: Child ID (manual)
-      description: Child's user ID - only needed if not using entity selector. If not specified, applies to ALL children.
+      description: Explicit child ID for administrators and automations.
       required: false
       example: "123456789012345678901"
       selector:
@@ -31,18 +36,23 @@ block_device_for_school:
 
 unblock_all_apps:
   name: Unblock All Apps
-  description: "Unblock all apps to end school mode and restore normal device usage. If no child is specified, applies to ALL supervised children."
+  description: "Unblock all apps to end school mode and restore normal device usage."
   fields:
+    all_children:
+      name: All Children
+      description: Apply this action to every supervised child. Choose this or use a single child target.
+      selector:
+        boolean: {}
     entity_id:
       name: Child Entity
-      description: Select any Family Link entity for this child (optional - if not specified, applies to ALL children)
+      description: Select any Family Link entity for this child
       required: false
       selector:
         entity:
           integration: familylink
     child_id:
       name: Child ID (manual)
-      description: Child's user ID - only needed if not using entity selector. If not specified, applies to ALL children.
+      description: Explicit child ID for administrators and automations.
       required: false
       example: "123456789012345678901"
       selector:
@@ -50,8 +60,13 @@ unblock_all_apps:
 
 block_app:
   name: Block App
-  description: Block a specific app by package name. If no child is specified, blocks the app for ALL supervised children.
+  description: Block a specific app by package name.
   fields:
+    all_children:
+      name: All Children
+      description: Apply this action to every supervised child. Choose this or use a single child target.
+      selector:
+        boolean: {}
     package_name:
       name: Package Name
       description: Android package name to block (e.g., com.youtube.android)
@@ -61,14 +76,14 @@ block_app:
         text:
     entity_id:
       name: Child Entity
-      description: Select any Family Link entity for this child (optional - if not specified, applies to ALL children)
+      description: Select any Family Link entity for this child
       required: false
       selector:
         entity:
           integration: familylink
     child_id:
       name: Child ID (manual)
-      description: Child's user ID - only needed if not using entity selector. If not specified, applies to ALL children.
+      description: Explicit child ID for administrators and automations.
       required: false
       example: "123456789012345678901"
       selector:
@@ -76,8 +91,13 @@ block_app:
 
 unblock_app:
   name: Unblock App
-  description: Unblock a specific app by package name. If no child is specified, unblocks the app for ALL supervised children.
+  description: Unblock a specific app by package name.
   fields:
+    all_children:
+      name: All Children
+      description: Apply this action to every supervised child. Choose this or use a single child target.
+      selector:
+        boolean: {}
     package_name:
       name: Package Name
       description: Android package name to unblock
@@ -87,14 +107,14 @@ unblock_app:
         text:
     entity_id:
       name: Child Entity
-      description: Select any Family Link entity for this child (optional - if not specified, applies to ALL children)
+      description: Select any Family Link entity for this child
       required: false
       selector:
         entity:
           integration: familylink
     child_id:
       name: Child ID (manual)
-      description: Child's user ID - only needed if not using entity selector. If not specified, applies to ALL children.
+      description: Explicit child ID for administrators and automations.
       required: false
       example: "123456789012345678901"
       selector:
@@ -102,8 +122,13 @@ unblock_app:
 
 set_app_daily_limit:
   name: Set App Daily Limit
-  description: "Set a daily time limit for a specific app. Use -2 for unlimited time (ignores device limits). Use -1 to disable app limit (follows device limits). Use 0 for completely blocked. If no child is specified, applies to ALL supervised children."
+  description: "Set a daily time limit for a specific app. Use -2 for unlimited time (ignores device limits). Use -1 to disable app limit (follows device limits). Use 0 for completely blocked."
   fields:
+    all_children:
+      name: All Children
+      description: Apply this action to every supervised child. Choose this or use a single child target.
+      selector:
+        boolean: {}
     package_name:
       name: Package Name
       description: Android package name (e.g., com.zhiliaoapp.musically for TikTok)
@@ -125,14 +150,14 @@ set_app_daily_limit:
           unit_of_measurement: "minutes"
     entity_id:
       name: Child Entity
-      description: Select any Family Link entity for this child (optional - if not specified, applies to ALL children)
+      description: Select any Family Link entity for this child
       required: false
       selector:
         entity:
           integration: familylink
     child_id:
       name: Child ID (manual)
-      description: Child's user ID - only needed if not using entity selector. If not specified, applies to ALL children.
+      description: Explicit child ID for administrators and automations.
       required: false
       example: "123456789012345678901"
       selector:
