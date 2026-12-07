@@ -1,7 +1,7 @@
 {
   "domain": "familylink",
   "name": "Google Family Link Extended",
-  "after_dependencies": ["frontend"],
+  "after_dependencies": ["frontend", "http"],
   "codeowners": [
     "@benkap"
   ],
