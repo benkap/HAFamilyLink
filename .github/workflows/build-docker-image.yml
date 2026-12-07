@@ -26,7 +26,7 @@ concurrency:
 jobs:
   build:
     name: Docker ${{ matrix.image.label }} (${{ matrix.platform }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     permissions:
       contents: read
@@ -52,13 +52,15 @@ jobs:
         include:
           - platform: linux/amd64
             platform_pair: linux-amd64
+            runner: ubuntu-latest
             run_on_pr: true
           - platform: linux/arm64
             platform_pair: linux-arm64
+            runner: ubuntu-24.04-arm
             run_on_pr: false
 
     steps:
-      - name: Skip non-native PR platform
+      - name: Skip arm64 on pull requests
         if: github.event_name == 'pull_request' && !matrix.run_on_pr
         run: |
           {
@@ -71,10 +73,6 @@ jobs:
       - name: Checkout repository
         if: github.event_name != 'pull_request' || matrix.run_on_pr
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-
-      - name: Set up QEMU
-        if: (github.event_name != 'pull_request' || matrix.run_on_pr) && matrix.platform == 'linux/arm64'
-        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130
 
       - name: Set up Docker Buildx
         if: github.event_name != 'pull_request' || matrix.run_on_pr
