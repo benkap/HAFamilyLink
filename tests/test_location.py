@@ -325,7 +325,13 @@ async def test_closed_scheduler_does_not_restart_requests(manager):
     manager.coordinator.client.async_get_location.assert_not_awaited()
 
 
-async def test_location_interval_is_independent(manager, hass, freezer):
+async def test_location_interval_is_independent(manager, hass, freezer, monkeypatch):
+    create_background_task = hass.async_create_background_task
+
+    def legacy_create_background_task(coro, name):
+        return create_background_task(coro, name)
+
+    monkeypatch.setattr(hass, "async_create_background_task", legacy_create_background_task)
     manager.interval = 30
     assert manager.coordinator.update_interval != timedelta(seconds=30)
     manager.start()

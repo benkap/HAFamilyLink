@@ -114,7 +114,7 @@ class LocationManager:
 
     def _start_task(self, child_id: str, *, manual: bool) -> asyncio.Task:
         task = self.coordinator.hass.async_create_background_task(
-            self._run(child_id, manual=manual), "Family Link location check", eager_start=False
+            self._run(child_id, manual=manual), "Family Link location check"
         )
         self.tasks[child_id] = task
         return task
@@ -246,6 +246,8 @@ class LocationManager:
         state = self.state(child_id)
         previous_timestamp = state.fix.get("timestamp", 0)
         try:
+            # Let _start_task register the task even on HA versions that start it eagerly.
+            await asyncio.sleep(0)
             if time.monotonic() < state.next_attempt:
                 raise LocationError("cooldown")
             async with asyncio.timeout(MAX_REFRESH_SECONDS):
