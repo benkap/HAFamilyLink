@@ -12,3 +12,6 @@ ruff==0.15.21
 coverage==7.4.3
 habluetooth==6.1.0
 bluetooth-data-tools==1.28.4
+
+# The Home Assistant test fixture needs the legacy US/Pacific time zone alias.
+tzdata==2026.6
