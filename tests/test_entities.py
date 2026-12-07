@@ -315,7 +315,7 @@ async def test_entities_keep_identity_when_updates_are_unavailable(
 	for entity, unique_id, identifier in entities:
 		assert entity.unique_id == unique_id
 		assert identifier in entity.device_info["identifiers"]
-		assert entity.available is False
+		assert entity.available is (entity in trackers)
 
 
 async def test_entities_handle_partial_child_data_without_crashing(
@@ -386,7 +386,7 @@ async def test_entities_handle_partial_child_data_without_crashing(
 	assert tracker.latitude is None
 	assert tracker.longitude is None
 	assert tracker.location_accuracy == 0
-	assert tracker.extra_state_attributes == {}
+	assert tracker.extra_state_attributes["child_id"] == TEST_CHILD_ID
 	assert tracker.available is True
 
 
@@ -398,7 +398,7 @@ async def test_sensor_entities_include_unique_ids_device_info_and_attributes(
 		hass, mock_config_entry, harness_coordinator, sensor
 	)
 
-	assert len(entities) == 29
+	assert len(entities) == 30
 	app_count = _entity_by_unique_id(entities, f"{DOMAIN}_{TEST_CHILD_ID}_app_count")
 	assert app_count.native_value == 3
 	assert app_count.extra_state_attributes["blocked_apps"] == 1

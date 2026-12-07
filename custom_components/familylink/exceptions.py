@@ -26,6 +26,15 @@ class FamilyLinkTimeoutError(FamilyLinkException):
 	"""Exception raised when operations timeout."""
 
 
+class LocationError(FamilyLinkException):
+	"""A safe, machine-readable location failure; never include Google's raw body."""
+
+	def __init__(self, code: str, retry_after: float = 0) -> None:
+		self.code = code
+		self.retry_after = retry_after
+		super().__init__(code)
+
+
 class ScheduleUpdatePartialError(FamilyLinkException):
 	"""Exception raised when a multi-step schedule update partially succeeds."""
 
@@ -37,4 +46,3 @@ class ScheduleUpdatePartialError(FamilyLinkException):
 			"Partial schedule update: completed "
 			f"{', '.join(successful_updates)}; failed {failed_update}"
 		)
-

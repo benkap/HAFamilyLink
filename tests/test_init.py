@@ -23,10 +23,12 @@ from custom_components.familylink.const import (
 from custom_components.familylink.exceptions import FamilyLinkException
 
 
+@pytest.mark.parametrize("location_enabled", [False, True])
 async def test_async_setup_entry_registers_services_and_forwards_platforms(
-	hass, mock_config_entry, harness_coordinator, monkeypatch
+	hass, mock_config_entry, harness_coordinator, monkeypatch, location_enabled
 ):
 	"""Set up a config entry, store the coordinator, and forward platforms."""
+	harness_coordinator._location_tracking_enabled = location_enabled
 	mock_config_entry.add_to_hass(hass)
 	forward_setups = AsyncMock(return_value=True)
 	monkeypatch.setattr(hass.config_entries, "async_forward_entry_setups", forward_setups)
@@ -40,6 +42,7 @@ async def test_async_setup_entry_registers_services_and_forwards_platforms(
 	harness_coordinator.async_config_entry_first_refresh.assert_awaited_once()
 	assert hass.data[DOMAIN][mock_config_entry.entry_id] is harness_coordinator
 	forward_setups.assert_awaited_once()
+	assert harness_coordinator.location.start.call_count == int(location_enabled)
 	assert hass.services.has_service(DOMAIN, SERVICE_BLOCK_APP)
 	assert hass.services.has_service(DOMAIN, SERVICE_RING_DEVICE)
 

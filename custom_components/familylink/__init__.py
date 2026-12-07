@@ -7,7 +7,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 import voluptuous as vol
 
@@ -34,7 +34,7 @@ from .const import (
 	SERVICE_UNBLOCK_APP,
 )
 from .coordinator import FamilyLinkDataUpdateCoordinator
-from .exceptions import FamilyLinkException, ScheduleUpdatePartialError
+from .exceptions import FamilyLinkException, LocationError, ScheduleUpdatePartialError
 from .schedules import parse_time_string
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
@@ -189,6 +189,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 		# Forward setup to platforms
 		await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+		if coordinator._location_tracking_enabled:
+			coordinator.location.start()
 
 		# Register services
 		await async_setup_services(hass, coordinator)
@@ -801,41 +803,28 @@ async def async_setup_services(hass: HomeAssistant, coordinator: FamilyLinkDataU
 			raise
 
 	async def handle_refresh_location(call: ServiceCall) -> None:
-		"""Handle refresh_location service call - request fresh location from device."""
+		"""Confirm a new measurement; never report HTTP success as refresh success."""
 		_require_client()
-		entity_id = call.data.get("entity_id")
 		child_id = call.data.get("child_id")
-
-		# If entity_id provided, extract child_id from entity attributes
-		if entity_id and not child_id:
-			_, extracted_child_id = extract_ids_from_entity(hass, entity_id)
-			child_id = extracted_child_id
-
-		try:
-			if child_id:
-				_LOGGER.info("Service called: refresh_location (one child)")
-				location = await coordinator.client.async_get_location(account_id=child_id, refresh=True)
-				if location:
-					_LOGGER.info("Successfully refreshed location for child")
-				else:
-					_LOGGER.warning("No location data returned for child")
-			else:
-				# Refresh location for ALL supervised children
-				_LOGGER.info("Service called: refresh_location (all children)")
-				children = await coordinator.client.async_get_all_supervised_children()
-				for child in children:
-					child_account_id = child["id"]
-					child_name = child["name"]
-					location = await coordinator.client.async_get_location(account_id=child_account_id, refresh=True)
-					if location:
-						_LOGGER.info("Successfully refreshed location for %s", child_name)
-					else:
-						_LOGGER.warning(f"No location data returned for {child_name}")
-
-			await coordinator.async_request_refresh()
-		except Exception as err:
-			_LOGGER.error(f"Error refreshing location: {err}")
-			raise
+		if "child_id" in call.data and not child_id:
+			raise HomeAssistantError("The location target must identify a child")
+		entity_id = call.data.get("entity_id")
+		if entity_id:
+			try:
+				_, resolved = extract_ids_from_entity(hass, entity_id)
+			except ValueError:
+				raise HomeAssistantError("The location target does not exist") from None
+			if not resolved or (child_id and child_id != resolved):
+				raise HomeAssistantError("The location target must identify the same child")
+			child_id = resolved
+		children = [child_id] if child_id else list(coordinator.location.children)
+		if not children:
+			raise HomeAssistantError("No supervised children are available for location refresh")
+		for target in children:
+			try:
+				await coordinator.location.refresh(target)
+			except LocationError as err:
+				raise HomeAssistantError(f"Location refresh failed: {err.code}") from None
 
 	# Register services
 	hass.services.async_register(

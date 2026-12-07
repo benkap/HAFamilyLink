@@ -8,6 +8,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- Optional automatic refresh of stale locations, with separate location-check and maximum-age settings.
+- A location-status diagnostic sensor with measurement quality, refresh outcome and safe error codes.
+
+### Fixed
+- Use Google's accepted `FORCE` mode for manual refresh instead of the invalid `REFRESH` value.
+- Confirm refresh success with measurement timestamps; HTTP success and cached coordinates are not enough.
+- Expire stale tracker coordinates and location-derived battery independently of policy polling. Reject malformed measurements, unknown source devices, conflicting fixes and timestamp regressions.
+- Reject unresolved manual location targets rather than refreshing every child.
+
+### Changed
+- Location checks use their own bounded schedule, with one operation per child and a cooldown after failures. No streaming connection is used.
+
 ---
 
 ## [1.5.1] - 2026-08-13

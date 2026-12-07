@@ -5,7 +5,7 @@ import asyncio
 from copy import deepcopy
 import threading
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import Mock, AsyncMock
 
 import pytest
 
@@ -349,6 +349,20 @@ def harness_coordinator(sample_coordinator_data, familylink_client) -> SimpleNam
 		async_config_entry_first_refresh=AsyncMock(),
 		async_request_refresh=AsyncMock(),
 		async_cleanup=AsyncMock(),
+	)
+	coordinator._location_tracking_enabled = False
+	def current(child_id):
+		result = next((row.get("location") or {} for row in
+		             (coordinator.data or {}).get("children_data", [])
+		             if row["child_id"] == child_id), {})
+		return result if result.get("accuracy") is not None else {}
+	coordinator.location = SimpleNamespace(
+		current=current,
+		attributes=lambda child_id: {"child_id": child_id, "location_quality": "fresh" if current(child_id) else "no_location",
+		                            "location_timestamp": current(child_id).get("timestamp_iso")},
+		quality=lambda child_id: "fresh" if current(child_id) else "no_location",
+		children={row["child_id"]: row for row in coordinator.data["children_data"]},
+		refresh=AsyncMock(), start=Mock(),
 	)
 	coordinator.async_add_listener = lambda update_callback, context=None: lambda: None
 	coordinator.async_update_listeners = lambda: None

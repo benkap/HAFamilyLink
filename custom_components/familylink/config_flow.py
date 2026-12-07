@@ -14,6 +14,11 @@ from homeassistant.exceptions import HomeAssistantError
 
 from .const import (
 	CONF_AUTH_URL,
+	CONF_AUTO_REFRESH_LOCATION,
+	CONF_LOCATION_INTERVAL,
+	CONF_LOCATION_MAX_AGE,
+	DEFAULT_LOCATION_INTERVAL,
+	DEFAULT_LOCATION_MAX_AGE,
 	CONF_ENABLE_LOCATION_TRACKING,
 	CONF_SCHEDULE_TIMEZONE,
 	CONF_TIMEOUT,
@@ -28,6 +33,17 @@ from .exceptions import AuthenticationError
 from .schedules import get_time_zone
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
+
+
+def _location_schema(settings: dict) -> dict:
+	"""Location freshness and scheduling are independent of policy polling."""
+	return {
+		vol.Optional(CONF_AUTO_REFRESH_LOCATION, default=settings.get(CONF_AUTO_REFRESH_LOCATION, False)): bool,
+		vol.Optional(CONF_LOCATION_INTERVAL, default=settings.get(CONF_LOCATION_INTERVAL, DEFAULT_LOCATION_INTERVAL)):
+			vol.All(vol.Coerce(int), vol.Range(min=30, max=3600)),
+		vol.Optional(CONF_LOCATION_MAX_AGE, default=settings.get(CONF_LOCATION_MAX_AGE, DEFAULT_LOCATION_MAX_AGE)):
+			vol.All(vol.Coerce(int), vol.Range(min=30, max=3600)),
+	}
 
 
 def _normalize_schedule_timezone(value: Any) -> str:
@@ -224,6 +240,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 		"""Return the configure-step schema."""
 		defaults = defaults or {}
 		return vol.Schema({
+			**_location_schema(defaults),
 			vol.Required(CONF_NAME, default=INTEGRATION_NAME): str,
 			vol.Optional(CONF_UPDATE_INTERVAL, default=DEFAULT_UPDATE_INTERVAL): vol.All(
 				vol.Coerce(int), vol.Range(min=30, max=3600)
@@ -304,6 +321,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
 		current_options = self._config_entry.options
 		current_data = self._config_entry.data
 		return vol.Schema({
+			**_location_schema({**current_data, **current_options, **defaults}),
 			vol.Optional(
 				CONF_UPDATE_INTERVAL,
 				default=defaults.get(CONF_UPDATE_INTERVAL, current_options.get(

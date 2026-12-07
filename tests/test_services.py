@@ -596,14 +596,7 @@ async def test_refresh_location_targets_all_children_when_no_child_is_provided(
 	services_hass, harness_coordinator
 ):
 	"""Location refresh fans out even when one child has no location data."""
-	harness_coordinator.client.async_get_all_supervised_children.return_value = [
-		{"id": "child-1", "name": "One"},
-		{"id": "child-2", "name": "Two"},
-	]
-	harness_coordinator.client.async_get_location.side_effect = [
-		{"latitude": 32.0853, "longitude": 34.7818},
-		None,
-	]
+	harness_coordinator.location.children = {"child-1": {}, "child-2": {}}
 
 	await services_hass.services.async_call(
 		DOMAIN,
@@ -612,15 +605,10 @@ async def test_refresh_location_targets_all_children_when_no_child_is_provided(
 		blocking=True,
 	)
 
-	assert harness_coordinator.client.async_get_location.await_args_list[0].kwargs == {
-		"account_id": "child-1",
-		"refresh": True,
-	}
-	assert harness_coordinator.client.async_get_location.await_args_list[1].kwargs == {
-		"account_id": "child-2",
-		"refresh": True,
-	}
-	harness_coordinator.async_request_refresh.assert_awaited_once()
+	assert [call.args for call in harness_coordinator.location.refresh.await_args_list] == [
+		("child-1",), ("child-2",),
+	]
+	harness_coordinator.async_request_refresh.assert_not_awaited()
 
 
 async def test_refresh_location_targets_child_from_entity_fallback(
@@ -641,18 +629,15 @@ async def test_refresh_location_targets_child_from_entity_fallback(
 	)
 
 	harness_coordinator.client.async_get_all_supervised_children.assert_not_awaited()
-	harness_coordinator.client.async_get_location.assert_awaited_once_with(
-		account_id=TEST_CHILD_ID,
-		refresh=True,
-	)
-	harness_coordinator.async_request_refresh.assert_awaited_once()
+	harness_coordinator.location.refresh.assert_awaited_once_with(TEST_CHILD_ID)
+	harness_coordinator.async_request_refresh.assert_not_awaited()
 
 
 async def test_refresh_location_exception_bubbles_without_refresh(
 	services_hass, harness_coordinator
 ):
 	"""Location refresh exceptions bubble and skip the coordinator refresh."""
-	harness_coordinator.client.async_get_location.side_effect = FamilyLinkException(
+	harness_coordinator.location.refresh.side_effect = FamilyLinkException(
 		"location unavailable"
 	)
 

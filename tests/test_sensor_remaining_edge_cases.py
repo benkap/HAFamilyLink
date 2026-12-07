@@ -33,6 +33,7 @@ def _coordinator(child_overrides: dict | None = None) -> SimpleNamespace:
         data={"children_data": [child_data]},
         last_update_success=True,
     )
+    coordinator.location = SimpleNamespace(current=lambda _: child_data.get("location") or {})
     coordinator.async_add_listener = lambda update_callback, context=None: lambda: None
     return coordinator
 

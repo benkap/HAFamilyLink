@@ -23,6 +23,7 @@ from .const import (
 	LOGGER_NAME,
 )
 from .exceptions import FamilyLinkException, SessionExpiredError
+from .location import LocationManager
 from .schedules import describe_effective_window, effective_bedtime_window_source
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
@@ -443,6 +444,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			name=DOMAIN,
 			update_interval=timedelta(seconds=update_interval),
 		)
+		self.location = LocationManager(self)
 		_LOGGER.debug(f"Coordinator initialized with update_interval={update_interval}s, location_tracking={self._location_tracking_enabled}")
 
 	async def _async_update_data(self) -> dict[str, Any]:
@@ -857,31 +859,6 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 				schedule_today=time_limit_config.get("schedule_today"),
 			)
 
-			# Fetch location data for this child (if enabled)
-			location = None
-			if self._location_tracking_enabled:
-				try:
-					location = await self.client.async_get_location(account_id=child_id)
-					if location:
-						# Resolve source device name from device ID
-						source_device_id = location.get("source_device_id")
-						source_device_name = None
-						if source_device_id:
-							for device in devices:
-								if device.get("id") == source_device_id:
-									source_device_name = device.get("name")
-									break
-						location["source_device_name"] = source_device_name
-						_LOGGER.debug(
-							"Fetched location data for child: has_place=%s, has_source_device=%s",
-							bool(location.get("place_name")),
-							bool(source_device_name),
-						)
-				except SessionExpiredError:
-					raise  # Re-raise to trigger auth notification
-				except Exception as err:
-					_LOGGER.warning(f"Failed to fetch location data for {child_name}: {err}")
-
 			# Store data for this child
 			child_data = {
 				"child": child,
@@ -891,7 +868,6 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 				"screen_time": screen_time,
 				"device_usage_data": device_usage_data,
 				"device_policy_state": device_policy_state,
-				"location": location,
 				"apps": apps_usage_data.get("apps", []) if apps_usage_data else [],
 				"app_usage_sessions": apps_usage_data.get("appUsageSessions", []) if apps_usage_data else [],
 				"bedtime_enabled": bedtime_enabled,
@@ -1097,6 +1073,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 
 	async def async_cleanup(self) -> None:
 		"""Clean up coordinator resources."""
+		await self.location.async_cleanup()
 		if self.client is not None:
 			await self.client.async_cleanup()
 			self.client = None

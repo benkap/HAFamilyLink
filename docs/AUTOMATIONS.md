@@ -196,7 +196,7 @@ automation:
 
 ## Refresh Location On Demand
 
-Requires GPS location tracking. Each location poll may notify the child's device, so use this deliberately.
+Requires GPS location tracking. A manual refresh may wake the device or show a Google notification. It fails if no newer valid measurement arrives. See [freshness guards and arrival-alert guidance](LOCATION_TRACKING.md).
 
 ```yaml
 script:

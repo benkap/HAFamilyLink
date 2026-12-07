@@ -366,21 +366,12 @@ async def test_ring_device_exception_bubbles_without_refresh(
 	harness_coordinator.async_request_refresh.assert_not_awaited()
 
 
-async def test_refresh_location_no_location_still_requests_refresh(
-	services_hass, harness_coordinator
-):
-	"""A targeted location refresh still refreshes coordinator data when none returns."""
-	harness_coordinator.client.async_get_location.return_value = None
-
-	await services_hass.services.async_call(
-		DOMAIN,
-		SERVICE_REFRESH_LOCATION,
-		{"child_id": TEST_CHILD_ID},
-		blocking=True,
-	)
-
-	harness_coordinator.client.async_get_location.assert_awaited_once_with(
-		account_id=TEST_CHILD_ID,
-		refresh=True,
-	)
-	harness_coordinator.async_request_refresh.assert_awaited_once()
+async def test_refresh_location_failure_is_reported_to_caller(services_hass, harness_coordinator):
+	"""No new fix is a service failure, not a successful policy refresh."""
+	from homeassistant.exceptions import HomeAssistantError
+	from custom_components.familylink.exceptions import LocationError
+	harness_coordinator.location.refresh.side_effect = LocationError("no_new_fix")
+	with pytest.raises(HomeAssistantError, match="no_new_fix"):
+		await services_hass.services.async_call(
+			DOMAIN, SERVICE_REFRESH_LOCATION, {"child_id": TEST_CHILD_ID}, blocking=True)
+	harness_coordinator.async_request_refresh.assert_not_awaited()

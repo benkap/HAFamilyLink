@@ -161,6 +161,9 @@ def test_configure_schema_uses_expected_defaults():
 	defaults = _schema_defaults(ConfigFlow()._configure_schema())
 
 	assert defaults == {
+		"auto_refresh_location_when_stale": False,
+		"location_update_interval": 300,
+		"location_max_age": 300,
 		CONF_NAME: INTEGRATION_NAME,
 		CONF_UPDATE_INTERVAL: DEFAULT_UPDATE_INTERVAL,
 		CONF_TIMEOUT: DEFAULT_TIMEOUT,

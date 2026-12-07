@@ -384,55 +384,107 @@ Returns the list of all family members (parents and supervised children).
 
 ## 📍 Location (`families/mine/location/{childId}`)
 
-Returns the GPS location of a supervised child, along with battery information.
+### Evidence and scope — 2026-09-08
 
-### Query parameters
-- `locationRefreshMode`: `REFRESH` (forces fresh location, uses battery) or `DO_NOT_REFRESH` (cached)
-- `supportedConsents`: `SUPERVISED_LOCATION_SHARING`
+The refresh modes, positional fields and enums below were identified in Google's [web client build 20260824.04_RC00](https://familylink.google.com/versions/20260824.04_RC00/main.dart.js). Authenticated requests in the preceding investigation verified the three supported named modes, refresh-session metadata and advancing measurement timestamps. This is observed private-API behavior, not a supported Google developer contract. The implementation is tested offline using synthetic fixtures; a powered-off phone, real quota exhaustion, and battery/notification cost were not measured.
 
-### Response structure (protobuf-like array)
+### Request
+
+```http
+GET https://kidsmanagement-pa.clients6.google.com/kidsmanagement/v1/families/mine/location/CHILD_ID?locationRefreshMode=FORCE&supportedConsents=SUPERVISED_LOCATION_SHARING
 ```
+
+Use the existing authenticated client session. Do not put real cookies, hashes, account IDs or captured family data into examples, fixtures or logs.
+
+| Enum value | Name | Observed meaning |
+|---:|---|---|
+| 0 | `REFRESH_MODE_UNSPECIFIED` | Defined by the client; not used or live-tested here. |
+| 1 | `DO_NOT_REFRESH` | Read cached location without explicitly requesting a device fix. |
+| 2 | `NORMAL` | Request a refresh subject to Google's freshness policy. |
+| 3 | `FORCE` | Request a new fix with a stricter session minimum timestamp. |
+
+**Correction:** `REFRESH` is not a valid name and returned HTTP 400. The strings `NORMAL`, `FORCE`, and `DO_NOT_REFRESH` were accepted. This was an invalid enum name, not evidence that Google rejects all string enum values.
+
+### Response schema
+
+The response is a positional protobuf JSON array. The location member is at `response[1]`; indexes in the tables below are relative to that member.
+
+| Member index | Field | Interpretation |
+|---|---|---|
+| `[0]` | Child ID | Must match the requested child. |
+| `[1]` | Availability | Enum below. |
+| `[2]` | Location | Measurement and source device; may be absent. |
+| `[3]` | Refresh session | Session metadata; may be absent. |
+| `[4]` | Refresh status | Enum below; not proof of a new measurement. |
+| `[5]` | Reachability | Enum below; missing is unknown, not offline. |
+| `[6]` | Reachability info | Additional metadata; currently unused. |
+
+| Location index (`member[2]`) | Field | Type / notes |
+|---|---|---|
+| `[0]` | Coordinates | `[latitude, longitude]` |
+| `[1]` | Measurement timestamp | Epoch milliseconds, commonly a numeric string. Use this to determine age. |
+| `[2]` | Accuracy | Metres, commonly a numeric string; missing does not mean zero metres. |
+| `[3]` | Freshness threshold | Milliseconds; `"300000"` observed. This was previously labelled unknown. |
+| `[4]` | Family place | Optional `[id, name, address]` |
+| `[5]` | Reverse-geocoded display name | Optional address/display text |
+| `[6]` | `mudId` | Source device ID; match a device belonging to this child. |
+| `[7]` | Wearable metadata | Optional; currently unused. |
+| `[8]` | Battery | `[percentage, status]`; charging-status interpretation remains unconfirmed. |
+
+| Session index (`member[3]`) | Field | Notes |
+|---|---|---|
+| `[0]` | Session ID | Do not log the raw identifier. |
+| `[1]` | Start timestamp | Epoch milliseconds. |
+| `[2]` | Minimum success timestamp | Epoch milliseconds; the target threshold for a successful refresh. |
+| `[3]` | Refreshing-state timeout | Milliseconds; `40000` observed. |
+| `[4]` | Any device reachable | Server metadata, not independent proof of a new fix. |
+| `[5]` | Action context | Currently unused. |
+| `[6]` | Device reachability | Currently unused. |
+
+Synthetic structural example (all identifiers and coordinates invented):
+
+```json
 [
-    [null, "timestamp_ms"],                    // Metadata
-    [
-        "childId",                              // [0] Child account ID
-        1,                                      // [1] Status
-        [                                       // [2] Location data array
-            [latitude, longitude],              // [0] Coordinates
-            "timestamp_ms",                     // [1] Location timestamp
-            "accuracy_meters",                  // [2] GPS accuracy
-            "unknown",                          // [3] Unknown (e.g., "300000")
-            null,                               // [4] null or place info
-            "address_string",                   // [5] Full address
-            "source_device_id",                 // [6] Device ID providing location
-            null,                               // [7] null
-            [battery_level, battery_state]      // [8] Battery info
-        ],
-        null,
-        1
-    ]
+  [null, "1735689600000"],
+  [
+    "CHILD_ID",
+    1,
+    [[0.0, 0.0], "1735689300000", "25", "300000", null, null, "DEVICE_ID", null, [80, 1]],
+    ["SESSION_ID", "1735689600000", "1735689600000", "40000", true, null, null],
+    3,
+    2
+  ]
 ]
 ```
 
-### Battery info (index [8])
-- Position `[0]`: Battery level percentage (integer, e.g., `42`)
-- Position `[1]`: Battery state (integer, suspected: `1`=not charging, `2`=charging — **not confirmed**)
+This example describes an older cached measurement while a refresh is in progress. The envelope/session time must **not** replace the measurement time.
 
-### Key fields
-| Index | Field | Type | Description |
-|-------|-------|------|-------------|
-| `[2][0]` | coordinates | `[lat, lng]` | GPS coordinates |
-| `[2][1]` | timestamp | string | Milliseconds since epoch |
-| `[2][2]` | accuracy | string | GPS accuracy in meters |
-| `[2][5]` | address | string | Full address (may be null) |
-| `[2][6]` | source_device_id | string | Device providing location |
-| `[2][8][0]` | battery_level | int | Battery percentage (0-100) |
-| `[2][8][1]` | battery_state | int | Charging state (unconfirmed) |
+### Status enums
 
-### Important notes
-- Battery data corresponds to the **device selected for location tracking** in Family Link app
-- In Family Link app, users can choose which device provides location ("Change device" screen) or let Family Link choose automatically
-- Battery level is **not available per-device** — only for the location source device
+| Field | Values identified in the web client |
+|---|---|
+| Availability | `0` unknown, `1` available, `2` no location report, `3` missing consents |
+| Refresh status | `0` unknown, `1` already fresh, `2` insufficient quota, `3` refreshing, `4` no capable device |
+| Reachability | `0` unknown, `1` unreachable, `2` reachable |
+
+These are schema findings. Identifying an error enum does not mean that failure was reproduced on a real device. HTTP 401 is handled as expired authentication; HTTP 429 respects `Retry-After`. Error response bodies are never included in the new location error messages.
+
+### Freshness and success are different questions
+
+- In observed `NORMAL` sessions, the minimum-success timestamp was approximately session start minus Google's 300,000 ms freshness threshold. In `FORCE` sessions it matched session start.
+- `NORMAL` can legitimately report `ALREADY_FRESH` even when a user's tighter maximum age rejects the fix. The integration uses `FORCE` for that stricter policy.
+- A request can return HTTP 200 and the previous location while work continues. A newer timestamp with unchanged coordinates is valid; changed coordinates alone are insufficient.
+- The integration checks both the configured maximum age and advancement beyond the prior accepted timestamp. It also checks the session minimum, with a five-second clock-skew tolerance. Observed phone/server skew was small; five seconds is an implementation allowance, not a Google guarantee.
+- If no newer acceptable measurement arrives within the bounded wait, report failure. Preserve last-known data only as explicitly labelled diagnostics; do not renew its lifetime.
+- Battery belongs to Google's returned source device. This child-scoped endpoint does not offer a verified way to force a chosen phone instead of another supervised device.
+
+### Stream investigation: intentionally unused
+
+The preceding investigation also verified `/families/location/stream?childIds=CHILD_ID`. It returned finite, chunked JSON containing event batches (`[[events]]`), rather than establishing a proven permanent push subscription. A stream success event could describe an old fix. It therefore did not remove the need for measurement-timestamp guards or independently establish contact with the phone.
+
+The feature uses unary requests and bounded cached follow-ups. No stream connection, stream retry loop or stream-specific event parser is added. Stream event/error enums must not be applied to the unary response's numeric fields.
+
+See [location feature behavior](LOCATION_TRACKING.md) and `tests/test_location.py` for the implemented policy and offline failure tests.
 
 ---
 
