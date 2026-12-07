@@ -343,6 +343,9 @@ async def test_options_flow_updates_options_and_rejects_invalid_timezone(hass):
 
 	assert result["type"] is FlowResultType.CREATE_ENTRY
 	assert result["data"] == {
+		"auto_refresh_location_when_stale": False,
+		"location_update_interval": 300,
+		"location_max_age": 300,
 		CONF_UPDATE_INTERVAL: 90,
 		CONF_TIMEOUT: 40,
 		CONF_ENABLE_LOCATION_TRACKING: True,

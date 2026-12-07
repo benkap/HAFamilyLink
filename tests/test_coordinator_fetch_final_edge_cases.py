@@ -143,7 +143,7 @@ async def test_fetch_data_reraises_family_member_session_expiry(
 	coordinator.client.async_get_location.assert_not_awaited()
 
 
-async def test_fetch_data_logs_location_error_and_keeps_child_data(
+async def test_fetch_data_does_not_fetch_location(
 	hass, mock_config_entry, caplog
 ):
 	"""Location failures do not discard the rest of the child refresh."""
@@ -158,9 +158,6 @@ async def test_fetch_data_logs_location_error_and_keeps_child_data(
 	child = result["children_data"][0]
 	assert child["child_id"] == TEST_CHILD_ID
 	assert child["child_name"] == "Alex"
-	assert child["location"] is None
+	assert "location" not in child
 	assert child["devices"][0]["id"] == TEST_DEVICE_ID
-	assert "Failed to fetch location data for Alex: location offline" in caplog.text
-	coordinator.client.async_get_location.assert_awaited_once_with(
-		account_id=TEST_CHILD_ID
-	)
+	coordinator.client.async_get_location.assert_not_awaited()

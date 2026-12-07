@@ -205,64 +205,25 @@ async def test_daily_screen_time_returns_empty_result_without_usage_sessions(has
 	}
 
 
-async def test_get_location_keeps_payload_when_timestamp_and_battery_are_invalid(
-	monkeypatch, hass
-):
-	"""Location parsing keeps coordinates when optional metadata is malformed."""
-
-	def raise_bad_timestamp(_value):
-		raise ValueError("timestamp out of range")
-
-	monkeypatch.setattr(
-		api_module,
-		"datetime",
-		SimpleNamespace(fromtimestamp=raise_bad_timestamp),
-	)
+async def test_get_location_rejects_invalid_timestamp(hass):
+	"""A bad measurement timestamp cannot become a usable location."""
+	from custom_components.familylink.exceptions import LocationError
 	client = _authenticated_client(hass)
-	client._get_session = AsyncMock(
-		return_value=FakeSession(
-			FakeResponse(
-				payload=[
-					[None, 999999999999999999],
-					[
-						"child-1",
-						"status",
-						[
-							[32.0853, 34.7818],
-							999999999999999999,
-							"25",
-							None,
-							None,
-							None,
-							"device-1",
-							None,
-							["not-a-number", "charging"],
-						],
-					],
-				]
-			)
-		)
-	)
-
-	result = await client.async_get_location("child-1")
-
-	assert result is not None
-	assert result["latitude"] == 32.0853
-	assert result["longitude"] == 34.7818
-	assert result["accuracy"] == 25
-	assert result["timestamp"] == 999999999999999999
-	assert result["timestamp_iso"] is None
-	assert result["battery_level"] is None
+	client._get_session = AsyncMock(return_value=FakeSession(FakeResponse(
+		payload=[None, ["child-1", 1, [[0, 0], "bad"]]])))
+	with pytest.raises(LocationError, match="invalid_response"):
+		await client.async_get_location("child-1")
 
 
-async def test_get_location_returns_none_for_unexpected_response_errors(hass):
-	"""Unexpected location response errors are swallowed as unavailable location."""
+async def test_get_location_does_not_hide_programming_errors(hass):
+	"""Unexpected programming errors are not disguised as a missing location."""
 	client = _authenticated_client(hass)
 	client._get_session = AsyncMock(
 		return_value=FakeSession(FakeResponse(json_error=RuntimeError("bad json")))
 	)
 
-	assert await client.async_get_location("child-1") is None
+	with pytest.raises(RuntimeError, match="bad json"):
+		await client.async_get_location("child-1")
 
 
 async def test_control_device_raises_device_control_error_when_session_fails(hass):

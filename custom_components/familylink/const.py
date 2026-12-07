@@ -13,6 +13,11 @@ CONF_UPDATE_INTERVAL: Final = "update_interval"
 CONF_TIMEOUT: Final = "timeout"
 CONF_AUTH_URL: Final = "auth_url"  # URL for Docker standalone mode
 CONF_ENABLE_LOCATION_TRACKING: Final = "enable_location_tracking"
+CONF_AUTO_REFRESH_LOCATION: Final = "auto_refresh_location_when_stale"
+CONF_LOCATION_INTERVAL: Final = "location_update_interval"
+CONF_LOCATION_MAX_AGE: Final = "location_max_age"
+DEFAULT_LOCATION_INTERVAL: Final = 300  # seconds; independent of policy polling
+DEFAULT_LOCATION_MAX_AGE: Final = 300  # seconds since the phone's measurement
 CONF_SCHEDULE_TIMEZONE: Final = "schedule_timezone"
 
 # Default values

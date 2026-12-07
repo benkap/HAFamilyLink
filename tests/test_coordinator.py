@@ -330,7 +330,8 @@ async def test_fetch_data_builds_child_device_and_schedule_state(
 	assert child["bedtime_enabled_today"] is False
 	assert child["daily_limit_enabled"] is True
 	assert child["schedule_timezone"] == "UTC"
-	assert child["location"]["source_device_name"] == "Pixel Tablet"
+	assert "location" not in child
+	coordinator.client.async_get_location.assert_not_awaited()
 	assert device["locked"] is True
 	assert device["daily_limit_remaining"] == 0
 	assert time_data["bedtime_window_label"] == "20:30-06:30"
@@ -613,7 +614,8 @@ async def test_fetch_data_aggregates_sparse_device_location_and_usage_payloads(
 	assert child["app_usage_sessions"] == apps_usage_data["appUsageSessions"]
 	assert child["screen_time"] == screen_time
 	assert child["daily_limit_enabled"] is True
-	assert child["location"]["source_device_name"] is None
+	assert "location" not in child
+	coordinator.client.async_get_location.assert_not_awaited()
 	assert sparse_device["name"] == "Unknown Device"
 	assert sparse_device["model"] == "Unknown"
 	assert sparse_device["capabilities"] == []

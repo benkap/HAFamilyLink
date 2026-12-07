@@ -148,7 +148,7 @@ async def test_missing_or_empty_location_keeps_tracker_available_without_coordin
 	assert tracker.latitude is None
 	assert tracker.longitude is None
 	assert tracker.location_accuracy == 0
-	assert tracker.extra_state_attributes == {}
+	assert tracker.extra_state_attributes["child_id"] == TEST_CHILD_ID
 
 
 async def test_optional_location_attributes_skip_empty_values(
@@ -170,10 +170,10 @@ async def test_optional_location_attributes_skip_empty_values(
 	)
 	tracker = _tracker_by_unique_id(trackers, f"{DOMAIN}_{TEST_CHILD_ID}_location")
 
-	assert tracker.latitude == 32.0
-	assert tracker.longitude == 34.0
+	assert tracker.latitude is None
+	assert tracker.longitude is None
 	assert tracker.location_accuracy == 0
-	assert tracker.extra_state_attributes == {}
+	assert tracker.extra_state_attributes["child_id"] == TEST_CHILD_ID
 
 
 @pytest.mark.parametrize(
@@ -213,7 +213,7 @@ async def test_tracker_becomes_unavailable_when_current_child_data_is_missing(
 	assert tracker.latitude is None
 	assert tracker.longitude is None
 	assert tracker.location_accuracy == 0
-	assert tracker.extra_state_attributes == {}
+	assert tracker.extra_state_attributes["child_id"] == TEST_CHILD_ID
 
 
 async def test_tracker_reads_updated_coordinator_location_after_setup(

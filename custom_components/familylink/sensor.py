@@ -135,6 +135,7 @@ async def async_setup_entry(
         # Battery sensor (only if location tracking is enabled, as battery comes from location data)
         if entry.options.get(CONF_ENABLE_LOCATION_TRACKING, entry.data.get(CONF_ENABLE_LOCATION_TRACKING, False)):
             entities.append(FamilyLinkBatteryLevelSensor(coordinator, child_id, child_name))
+            entities.append(FamilyLinkLocationStatusSensor(coordinator, child_id, child_name))
 
     _LOGGER.debug(f"Created {len(entities)} child-level sensor entities")
     async_add_entities(entities, update_before_add=True)
@@ -1688,6 +1689,30 @@ class ActiveBonusSensor(CoordinatorEntity, SensorEntity):
 		return attributes
 
 
+class FamilyLinkLocationStatusSensor(ChildDataMixin, CoordinatorEntity, SensorEntity):
+	"""Show measurement quality separately from refresh errors."""
+
+	_attr_icon = "mdi:map-marker-check"
+	_attr_entity_category = EntityCategory.DIAGNOSTIC
+
+	def __init__(self, coordinator, child_id: str, child_name: str) -> None:
+		super().__init__(coordinator=coordinator, child_id=child_id, child_name=child_name)
+		self._attr_name = f"{child_name} Location Status"
+		self._attr_unique_id = f"{DOMAIN}_{child_id}_location_status"
+
+	@property
+	def available(self) -> bool:
+		return self._get_child_data() is not None
+
+	@property
+	def native_value(self) -> str:
+		return self.coordinator.location.quality(self._child_id)
+
+	@property
+	def extra_state_attributes(self) -> dict[str, Any]:
+		return self.coordinator.location.attributes(self._child_id)
+
+
 class FamilyLinkBatteryLevelSensor(ChildDataMixin, CoordinatorEntity, SensorEntity):
 	"""Sensor for device battery level (from location data)."""
 
@@ -1710,41 +1735,17 @@ class FamilyLinkBatteryLevelSensor(ChildDataMixin, CoordinatorEntity, SensorEnti
 
 	@property
 	def native_value(self) -> int | None:
-		"""Return the battery level percentage."""
-		child_data = self._get_child_data()
-		if not child_data or "location" not in child_data:
-			return None
-
-		location = child_data["location"]
-		if not location:
-			return None
-
-		return location.get("battery_level")
+		"""Battery and location describe the same current measurement."""
+		return self.coordinator.location.current(self._child_id).get("battery_level")
 
 	@property
 	def available(self) -> bool:
-		"""Return True if entity is available."""
-		child_data = self._get_child_data()
-		if not (
-			self.coordinator.last_update_success
-			and child_data is not None
-			and "location" in child_data
-			and child_data["location"] is not None
-		):
-			return False
-
-		# Only available if we have battery data
-		return child_data["location"].get("battery_level") is not None
+		return self.native_value is not None
 
 	@property
 	def icon(self) -> str:
 		"""Return the icon based on battery level."""
-		child_data = self._get_child_data()
-		if not child_data or not child_data.get("location"):
-			return "mdi:battery-unknown"
-
-		location = child_data["location"]
-		battery_level = location.get("battery_level")
+		battery_level = self.native_value
 
 		if battery_level is None:
 			return "mdi:battery-unknown"
@@ -1765,11 +1766,7 @@ class FamilyLinkBatteryLevelSensor(ChildDataMixin, CoordinatorEntity, SensorEnti
 	@property
 	def extra_state_attributes(self) -> dict[str, Any]:
 		"""Return extra state attributes."""
-		child_data = self._get_child_data()
-		if not child_data or "location" not in child_data:
-			return {}
-
-		location = child_data["location"]
+		location = self.coordinator.location.current(self._child_id)
 		if not location:
 			return {}
 

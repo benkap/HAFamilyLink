@@ -14,7 +14,9 @@ Requires GPS location tracking.
 
 - `device_tracker.<child>`
 - State: `home`, `not_home`, or a zone name
-- Useful attributes: `source_device`, `place_name`, `address`, `location_timestamp`, `battery_level`
+- Fresh coordinates only; stale or invalid fixes become `unknown`.
+- Useful attributes: `child_id`, `location_quality`, `source_device_id`, `source_device`, `place_name`, `address`, `location_timestamp`, `battery_level`, `last_known_*`
+- See [location settings and failure handling](LOCATION_TRACKING.md).
 
 #### Battery Sensor
 
@@ -24,7 +26,11 @@ Requires GPS location tracking.
 - State: battery percentage from the Family Link location source device
 - Useful attributes: `source_device`, `last_update`
 
-This is the battery for the device selected for location tracking in Family Link, not every supervised device.
+Battery belongs to the source device Google returned. It becomes unavailable when that location measurement expires.
+
+### Location Status
+
+Requires location tracking. Reports `fresh`, `stale`, `no_location`, or `invalid`, with separate refresh outcome and error attributes. See [the location guide](LOCATION_TRACKING.md).
 
 #### Global Switches
 

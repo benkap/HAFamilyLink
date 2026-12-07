@@ -8,11 +8,17 @@
 						"update_interval": "Update Interval (seconds)",
 						"timeout": "Request Timeout (seconds)",
 						"enable_location_tracking": "Enable GPS location tracking",
+						"auto_refresh_location_when_stale": "Automatically refresh when stale",
+						"location_update_interval": "Location check interval (seconds)",
+						"location_max_age": "Maximum location age (seconds)",
 						"schedule_timezone": "Schedule timezone"
 					},
 					"data_description": {
 						"update_interval": "How often to fetch data from Google (30-3600 seconds)",
-						"enable_location_tracking": "When enabled, each location poll may send a notification to the child's device",
+						"enable_location_tracking": "Enable location entities and cached reads from Google. Disabled by default.",
+						"auto_refresh_location_when_stale": "Ask the device for a new fix when its location is too old. May wake the device, use battery, or show a Google notification. Requires location tracking.",
+						"location_update_interval": "Check location every 30–3600 seconds, independently of usage and policy polling.",
+						"location_max_age": "Trust measurements younger than this age (30–3600 seconds). Older coordinates become unknown until a valid fresh fix arrives.",
 						"schedule_timezone": "Optional IANA timezone for schedule day calculations, such as Asia/Jerusalem. Leave blank to use the child's device timezone from Google when available, then fall back to Home Assistant's timezone."
 					}
 			}
@@ -43,10 +49,16 @@
 						"update_interval": "Update Interval (seconds)",
 						"timeout": "Request Timeout (seconds)",
 						"enable_location_tracking": "Enable GPS location tracking",
+						"auto_refresh_location_when_stale": "Automatically refresh when stale",
+						"location_update_interval": "Location check interval (seconds)",
+						"location_max_age": "Maximum location age (seconds)",
 						"schedule_timezone": "Schedule timezone"
 					},
 					"data_description": {
-						"enable_location_tracking": "When enabled, each location poll may send a notification to the child's device. Disabled by default for privacy.",
+						"enable_location_tracking": "Enable location entities and cached reads from Google. Disabled by default.",
+						"auto_refresh_location_when_stale": "Ask the device for a new fix when its location is too old. May wake the device, use battery, or show a Google notification. Requires location tracking.",
+						"location_update_interval": "Check location every 30–3600 seconds, independently of usage and policy polling.",
+						"location_max_age": "Trust measurements younger than this age (30–3600 seconds). Older coordinates become unknown until a valid fresh fix arrives.",
 						"schedule_timezone": "Optional IANA timezone for schedule day calculations, such as Asia/Jerusalem. Leave blank to use the child's device timezone from Google when available, then fall back to Home Assistant's timezone."
 					}
 			}

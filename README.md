@@ -64,7 +64,7 @@ To change options later, open **Settings > Devices & Services**, find Family Lin
 
 This project uses unofficial, reverse-engineered Google Family Link endpoints. Use it at your own risk. Google can change or remove this behavior without notice, and this project is not affiliated with Google.
 
-GPS location tracking is opt-in. Each location poll may notify the child's device.
+GPS location tracking is opt-in. [Automatically refresh stale locations](docs/LOCATION_TRACKING.md) on a separate interval, with timestamp guards and visible failure status. Active refreshes may use battery or show a Google notification.
 
 ### Bonus-time estimates
 

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime
+from datetime import datetime, timezone
 import hashlib
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -12,6 +12,7 @@ import pytest
 
 from custom_components.familylink.client.api import FamilyLinkClient
 from custom_components.familylink.const import CONF_SCHEDULE_TIMEZONE
+from custom_components.familylink.exceptions import LocationError
 from custom_components.familylink.exceptions import (
 	AuthenticationError,
 	NetworkError,
@@ -621,7 +622,7 @@ async def test_get_location_parses_location_payload(hass):
 				[None, 1710000000000],
 				[
 					"child-1",
-					"status",
+					1,
 					[
 						[32.0853, 34.7818],
 						1710000000000,
@@ -646,15 +647,21 @@ async def test_get_location_parses_location_payload(hass):
 		"longitude": 34.7818,
 		"accuracy": 25,
 		"timestamp": 1710000000000,
-		"timestamp_iso": datetime.fromtimestamp(1710000000000 / 1000).isoformat(),
+		"timestamp_iso": datetime.fromtimestamp(1710000000000 / 1000, timezone.utc).isoformat(),
 		"place_id": "place-1",
 		"place_name": "Home",
 		"place_address": "1 Test Street",
 		"source_device_id": "device-1",
 		"battery_level": 84,
+		"availability": 1,
+		"freshness_threshold_ms": None,
+		"refresh_status": None,
+		"reachability": None,
+		"min_success_timestamp": None,
+		"refresh_timeout_ms": None,
 	}
 	assert session.calls[0]["params"] == [
-		("locationRefreshMode", "REFRESH"),
+		("locationRefreshMode", "FORCE"),
 		("supportedConsents", "SUPERVISED_LOCATION_SHARING"),
 	]
 
@@ -674,7 +681,7 @@ async def test_get_location_uses_first_child_when_account_is_missing(hass):
 		FakeResponse(
 			payload=[
 				[None, 1710000000000],
-				["child-1", "status", [[32.0853, 34.7818], 1710000000000]],
+				["child-1", 1, [[32.0853, 34.7818], 1710000000000]],
 			]
 		)
 	)
@@ -701,12 +708,13 @@ async def test_get_location_raises_session_expired_on_401(hass):
 
 
 @pytest.mark.parametrize("status", [404, 500])
-async def test_get_location_returns_none_when_unavailable(hass, status):
-	"""Unavailable location responses do not fail coordinator refreshes."""
+async def test_get_location_reports_unavailable(hass, status):
+	"""Unavailable location responses expose a safe failure code."""
 	client = _authenticated_client(hass)
 	client._get_session = AsyncMock(return_value=FakeSession(FakeResponse(status=status)))
 
-	assert await client.async_get_location("child-1") is None
+	with pytest.raises(LocationError):
+		await client.async_get_location("child-1")
 
 
 @pytest.mark.parametrize(
@@ -717,18 +725,17 @@ async def test_get_location_returns_none_when_unavailable(hass, status):
 		[None],
 		[None, "bad"],
 		[None, ["child-1"]],
-		[None, ["child-1", "status", "bad"]],
-		[None, ["child-1", "status", [["only-latitude"], 1710000000000]]],
 	],
 )
-async def test_get_location_returns_none_for_malformed_payloads(hass, payload):
-	"""Malformed location payloads are ignored instead of bubbling errors."""
+async def test_get_location_reports_malformed_payloads(hass, payload):
+	"""Malformed envelopes expose a failure instead of false success."""
 	client = _authenticated_client(hass)
 	client._get_session = AsyncMock(
 		return_value=FakeSession(FakeResponse(payload=payload))
 	)
 
-	assert await client.async_get_location("child-1") is None
+	with pytest.raises(LocationError):
+		await client.async_get_location("child-1")
 
 
 async def test_get_location_ignores_invalid_battery_level(hass):
@@ -741,7 +748,7 @@ async def test_get_location_ignores_invalid_battery_level(hass):
 					[None, 1710000000000],
 					[
 						"child-1",
-						"status",
+						1,
 						[
 							[32.0853, 34.7818],
 							1710000000000,
@@ -902,3 +909,73 @@ async def test_cleanup_closes_session_and_clears_cookie_caches(hass):
 	assert client._session is None
 	assert not hasattr(client, "_cookie_dict")
 	assert not hasattr(client, "_cookie_header")
+
+
+@pytest.mark.parametrize("header,expected", [("600", 600), ("not-a-date", 300), ("", 300)])
+async def test_location_rate_limit_reports_safe_retry_delay(hass, header, expected):
+	client = _authenticated_client(hass)
+	response = FakeResponse(status=429)
+	response.headers = {"Retry-After": header}
+	client._get_session = AsyncMock(return_value=FakeSession(response))
+	with pytest.raises(LocationError) as raised:
+		await client.async_get_location("child-1")
+	assert raised.value.code == "quota_exceeded"
+	assert raised.value.retry_after == expected
+
+
+async def test_location_retry_after_http_date(hass):
+	from datetime import timedelta
+	from email.utils import format_datetime
+	client = _authenticated_client(hass)
+	response = FakeResponse(status=429)
+	response.headers = {"Retry-After": format_datetime(datetime.now(timezone.utc) + timedelta(seconds=900))}
+	client._get_session = AsyncMock(return_value=FakeSession(response))
+	with pytest.raises(LocationError) as raised:
+		await client.async_get_location("child-1")
+	assert 898 <= raised.value.retry_after <= 900
+
+
+async def test_location_invalid_mode_never_sends_request(hass):
+	client = _authenticated_client(hass)
+	client._get_session = AsyncMock()
+	with pytest.raises(ValueError, match="Invalid location refresh mode"):
+		await client.async_get_location("child-1", mode="REFRESH")
+	client._get_session.assert_not_awaited()
+
+
+@pytest.mark.parametrize("member,code", [
+	(["other-child", 1], "child_mismatch"),
+	(["child-1", [1]], "invalid_response"),
+	(["child-1", 1, None, None, []], "invalid_response"),
+])
+async def test_location_rejects_wrong_child_or_invalid_enums(hass, member, code):
+	client = _authenticated_client(hass)
+	client._get_session = AsyncMock(return_value=FakeSession(FakeResponse(payload=[None, member])))
+	with pytest.raises(LocationError, match=code):
+		await client.async_get_location("child-1")
+
+
+async def test_location_network_error_has_no_raw_exception_details(hass):
+	client = _authenticated_client(hass)
+	client._get_session = AsyncMock(side_effect=aiohttp.ClientError("private request detail"))
+	with pytest.raises(LocationError, match="^network_error$"):
+		await client.async_get_location("child-1")
+
+
+async def test_location_refresh_metadata_and_sparse_fix(hass):
+	client = _authenticated_client(hass)
+	client._get_session = AsyncMock(return_value=FakeSession(FakeResponse(payload=[None, [
+		"child-1", 2, None, ["session", "1735689600000", "1735689600000", "40000"], 3, 0]])))
+	result = await client.async_get_location("child-1", mode="NORMAL")
+	assert result["timestamp"] is None
+	assert result["min_success_timestamp"] == "1735689600000"
+	assert result["refresh_timeout_ms"] == "40000"
+	assert result["reachability"] == 0
+
+
+async def test_location_battery_outside_percentage_range_is_unknown(hass):
+	client = _authenticated_client(hass)
+	client._get_session = AsyncMock(return_value=FakeSession(FakeResponse(payload=[None, [
+		"child-1", 1, [[0, 0], "1735689600000", "25", None, None, None, "device-1", None, [101]]]])))
+	result = await client.async_get_location("child-1")
+	assert result["battery_level"] is None

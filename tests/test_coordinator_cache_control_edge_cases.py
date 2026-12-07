@@ -103,7 +103,6 @@ def _client(**overrides) -> SimpleNamespace:
 		"async_get_time_limit",
 		"async_get_applied_time_limits",
 		"async_get_daily_screen_time",
-		"async_get_location",
 	],
 )
 async def test_child_session_expiry_bubbles_out_of_fetch(

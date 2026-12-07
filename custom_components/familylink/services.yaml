@@ -501,7 +501,7 @@ set_daily_limit_schedule:
 
 refresh_location:
   name: Refresh Location
-  description: Request a fresh location update from the child's device. This forces the device to send its current GPS position (uses more battery than cached location). If no child is specified, refreshes location for ALL supervised children.
+  description: Request a new location measurement and wait for a newer valid timestamp (up to 60 seconds per child). Requires location tracking. May use battery or show a Google notification. Invalid targets, cooldowns and refresh failures return an error. With no target, refreshes discovered children until complete or one fails.
   fields:
     entity_id:
       name: Child Entity

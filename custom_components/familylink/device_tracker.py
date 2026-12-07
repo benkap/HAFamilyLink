@@ -108,68 +108,28 @@ class FamilyLinkDeviceTracker(CoordinatorEntity[FamilyLinkDataUpdateCoordinator]
 
 	@property
 	def latitude(self) -> float | None:
-		"""Return latitude value of the device."""
-		child_data = self._get_child_data()
-		if not child_data or not child_data.get("location"):
-			return None
-		return child_data["location"].get("latitude")
+		return self.coordinator.location.current(self._child_id).get("latitude")
 
 	@property
 	def longitude(self) -> float | None:
-		"""Return longitude value of the device."""
-		child_data = self._get_child_data()
-		if not child_data or not child_data.get("location"):
-			return None
-		return child_data["location"].get("longitude")
+		return self.coordinator.location.current(self._child_id).get("longitude")
 
 	@property
 	def location_accuracy(self) -> int:
-		"""Return the location accuracy of the device."""
-		child_data = self._get_child_data()
-		if not child_data or not child_data.get("location"):
-			return 0
-		return child_data["location"].get("accuracy") or 0
+		# HA requires an integer. Without a valid fix we publish no coordinates.
+		return round(self.coordinator.location.current(self._child_id).get("accuracy", 0))
 
 	@property
 	def extra_state_attributes(self) -> dict[str, Any]:
-		"""Return extra state attributes."""
-		child_data = self._get_child_data()
-		if not child_data or not child_data.get("location"):
-			return {}
-
-		location = child_data["location"]
-		attrs = {}
-
-		# Source device name (resolved from device ID)
-		if location.get("source_device_name"):
-			attrs["source_device"] = location["source_device_name"]
-
-		# Place information
-		if location.get("place_name"):
-			attrs["place_name"] = location["place_name"]
-		if location.get("place_address"):
-			attrs["address"] = location["place_address"]
-
-		# Timestamp of the location
-		if location.get("timestamp_iso"):
-			attrs["location_timestamp"] = location["timestamp_iso"]
-
-		# Battery information
-		if location.get("battery_level") is not None:
-			attrs["battery_level"] = location["battery_level"]
-
+		attrs = self.coordinator.location.attributes(self._child_id)
+		location = self.coordinator.location.current(self._child_id)
+		for key, name in (("source_device_name", "source_device"), ("place_name", "place_name"),
+		                  ("place_address", "address"), ("battery_level", "battery_level")):
+			if location.get(key) is not None:
+				attrs[name] = location[key]
 		return attrs
 
 	@property
 	def available(self) -> bool:
-		"""Return True if entity is available."""
-		if not self.coordinator.last_update_success:
-			return False
-
-		child_data = self._get_child_data()
-		if not child_data:
-			return False
-
-		# Device tracker is available even without location data
-		# (state will be "unknown" if no location)
-		return True
+		# Location has its own lifetime; a policy-fetch failure cannot freeze a GPS fix.
+		return self._get_child_data() is not None

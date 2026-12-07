@@ -266,11 +266,11 @@ data:
 ## 📍 Location Services
 
 ### 12. `familylink.refresh_location`
-Forces a fresh GPS location update from the child's device. This requests the device to send its current position instead of returning cached data from Google servers.
+Requests a new measurement with Google's `FORCE` mode and waits for a newer, valid timestamp. Requires location tracking to be enabled. A cached response is not success; timeout, cooldown or other refresh failures are returned to the caller. See [location behavior and limits](LOCATION_TRACKING.md).
 
 **Parameters:**
 - `entity_id` (optional): Select any Family Link entity for this child
-- `child_id` (optional): Child's user ID - if not specified, refreshes ALL children
+- `child_id` (optional): Child's user ID. When both targets are omitted, refreshes all discovered children, stopping on the first failure. Invalid or conflicting targets fail instead of expanding the request.
 
 **Examples:**
 ```yaml

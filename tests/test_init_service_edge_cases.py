@@ -174,7 +174,6 @@ async def test_ring_device_requires_device_id_before_dispatch(
 	("service", "payload", "client_method"),
 	[
 		(SERVICE_BLOCK_APP, {"package_name": "com.example.app"}, "async_block_app"),
-		(SERVICE_REFRESH_LOCATION, {}, "async_get_location"),
 	],
 )
 async def test_all_child_lookup_failure_bubbles_without_refresh(
