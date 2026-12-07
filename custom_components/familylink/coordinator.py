@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -29,6 +29,14 @@ from .schedules import describe_effective_window, effective_bedtime_window_sourc
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
 BONUS_TRACKING_STORAGE_VERSION = 1
+CACHE_MAX_AGE = timedelta(minutes=15)
+
+
+def _fresh_day_read(read_at: datetime | None, now: datetime) -> bool:
+	if read_at is None or read_at.date() != now.date():
+		return False
+	age = dt_util.as_utc(now) - dt_util.as_utc(read_at)
+	return timedelta(0) <= age < CACHE_MAX_AGE
 
 
 def _counter_value(value: Any) -> float | None:
@@ -420,6 +428,8 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		self._pending_lock_states: dict[str, tuple[bool, float]] = {}  # device_id -> (locked, timestamp)
 		self._pending_time_limit_states: dict[str, dict[str, tuple[bool, float]]] = {}  # child_id -> {"bedtime": (enabled, timestamp), "school_time": (enabled, timestamp), "daily_limit": (enabled, timestamp)}
 		self._last_known_data: dict[str, Any] | None = None  # Cache for last successful fetch
+		self._last_known_at: datetime | None = None
+		self._read_at: dict[tuple[str, str], datetime] = {}
 		self._bonus_tracking_store = Store(
 			hass,
 			BONUS_TRACKING_STORAGE_VERSION,
@@ -447,6 +457,19 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		self.location = LocationManager(self)
 		_LOGGER.debug(f"Coordinator initialized with update_interval={update_interval}s, location_tracking={self._location_tracking_enabled}")
 
+	def _remember_data(self, data: dict[str, Any]) -> None:
+		"""A full fallback inherits the age of the oldest data it can still contain."""
+		now = dt_util.now()
+		child_ids = {child["child_id"] for child in data.get("children_data", [])}
+		self._read_at = {key: at for key, at in self._read_at.items() if key[0] in child_ids}
+		recent_reads = [at for at in self._read_at.values() if _fresh_day_read(at, now)]
+		self._last_known_at = min([now, *recent_reads], key=dt_util.as_utc)
+		self._last_known_data = data
+
+	def _has_recent_read(self, child_id: str, endpoint: str) -> bool:
+		"""Track each endpoint independently, as in upstream commit 6499978."""
+		return _fresh_day_read(self._read_at.get((child_id, endpoint)), dt_util.now())
+
 	async def _async_update_data(self) -> dict[str, Any]:
 		"""Fetch data from Family Link API."""
 		await self._async_load_bonus_tracking()
@@ -456,7 +479,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			if self._auth_notification_sent:
 				self._auth_notification_sent = False
 				_LOGGER.debug("Auth notification flag reset after successful data fetch")
-			self._last_known_data = result  # Store successful result
+			self._remember_data(result)
 			return result
 
 		except SessionExpiredError as err:
@@ -476,7 +499,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 				_LOGGER.info("Retrying data fetch after authentication refresh...")
 				result = await self._async_fetch_data()
 				self._is_retrying_auth = False  # Reset flag on success
-				self._last_known_data = result  # Store successful result
+				self._remember_data(result)
 				return result
 
 			except SessionExpiredError:
@@ -492,14 +515,14 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 
 		except FamilyLinkException as err:
 			_LOGGER.error("Error fetching Family Link data: %s", err)
-			if self._last_known_data is not None:
+			if _fresh_day_read(self._last_known_at, dt_util.now()):
 				_LOGGER.info("Returning last known data due to FamilyLinkException: %s", err)
 				return self._last_known_data
 			raise UpdateFailed(f"Error communicating with Family Link: {err}") from err
 
 		except Exception as err:
 			_LOGGER.exception("Unexpected error fetching Family Link data")
-			if self._last_known_data is not None:
+			if _fresh_day_read(self._last_known_at, dt_util.now()):
 				_LOGGER.info("Returning last known data due to unexpected error: %s", err)
 				return self._last_known_data
 			raise UpdateFailed(f"Unexpected error: {err}") from err
@@ -508,9 +531,6 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		"""Perform the actual data fetch from Family Link API."""
 		if self.client is None:
 			await self._async_setup_client()
-
-		# Initialize empty device cache (will be populated per-child below)
-		self._devices = {}
 
 		# Fetch family members info first to get all supervised children
 		family_members = None
@@ -530,10 +550,15 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			raise  # Re-raise to trigger auth notification
 		except Exception as err:
 			_LOGGER.warning(f"Failed to fetch family members: {err}")
+			if self._last_known_data is not None:
+				raise FamilyLinkException("Could not read the family members") from err
 
 		if not supervised_children:
 			_LOGGER.warning("No supervised children found — entities will not be created. Check your Family Link account configuration.")
 
+		self._devices = {}
+		read_at = dict(self._read_at)
+		cached_children = {row["child_id"]: row for row in (self._last_known_data or {}).get("children_data", [])}
 		# Fetch data for each supervised child
 		children_data = []
 		for child in supervised_children:
@@ -542,12 +567,14 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 				_LOGGER.warning("Skipping child with missing userId: %s", child)
 				continue
 			child_name = child.get("profile", {}).get("displayName", "Unknown")
+			cached_child = cached_children.get(child_id, {})
 
 			_LOGGER.debug(f"Fetching data for child: {child_name} (ID: {child_id})")
 
 			# Fetch complete apps and usage data for this child
 			apps_usage_data = None
-			cached_devices = None  # Populated from cache only if the fetch fails
+			cached_devices = None
+			apps_read_ok = False
 			try:
 				apps_usage_data = await self.client.async_get_apps_and_usage(account_id=child_id)
 				await self.client.async_update_google_schedule_timezone_from_devices(child_id)
@@ -556,6 +583,8 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 					f"{len(apps_usage_data.get('deviceInfo', []))} devices, "
 					f"{len(apps_usage_data.get('appUsageSessions', []))} usage sessions"
 				)
+				read_at[(child_id, "apps")] = dt_util.now()
+				apps_read_ok = True
 			except SessionExpiredError:
 				raise  # Re-raise to trigger auth notification
 			except Exception as err:
@@ -566,17 +595,13 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 				# we restore the device list directly below (cached_devices)
 				# rather than re-deriving it from an empty deviceInfo (which
 				# would otherwise wipe every device on a transient 503).
-				if self._last_known_data:
-					for cached_child in self._last_known_data.get("children_data", []):
-						if cached_child.get("child_id") == child_id:
-							apps_usage_data = {
-								"apps": cached_child.get("apps", []),
-								"deviceInfo": [],
-								"appUsageSessions": cached_child.get("app_usage_sessions", []),
-							}
-							cached_devices = cached_child.get("devices")
-							_LOGGER.debug(f"Using cached apps/usage data for {child_name}")
-							break
+				cached_devices = cached_child.get("devices")
+				apps_usage_data = None
+				if self._has_recent_read(child_id, "apps"):
+					apps_usage_data = {
+						"apps": cached_child.get("apps", []),
+						"appUsageSessions": cached_child.get("app_usage_sessions", []),
+					}
 
 			# Extract devices from apps_usage_data
 			devices = []
@@ -598,7 +623,8 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			# above produced no devices. Fall back to the cached device list so
 			# a transient error doesn't make every device disappear.
 			if not devices and cached_devices:
-				devices = [dict(device) for device in cached_devices]
+				device_keys = {"id", "name", "model", "last_activity", "capabilities", "child_id", "child_name"}
+				devices = [{key: value for key, value in device.items() if key in device_keys} for device in cached_devices]
 				_LOGGER.debug(f"Restored {len(devices)} cached device(s) for {child_name}")
 
 			# Fetch time limit configuration (bedtime/school time schedules and enabled states)
@@ -632,24 +658,22 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 					f"bedtime={bedtime_enabled}, bedtime_today={bedtime_enabled_today_from_rules}, "
 					f"school_time={school_time_enabled}"
 				)
+				read_at[(child_id, "rules")] = dt_util.now()
 			except SessionExpiredError:
 				raise  # Re-raise to trigger auth notification
 			except Exception as err:
 				_LOGGER.warning(f"Failed to fetch time limit config for {child_name}: {err}")
-				# Try to recover from last known data cache
-				if self._last_known_data:
-					for cached_child in self._last_known_data.get("children_data", []):
-						if cached_child.get("child_id") == child_id:
-							bedtime_enabled = cached_child.get("bedtime_enabled")
-							school_time_enabled = cached_child.get("school_time_enabled")
-							bedtime_enabled_today_from_rules = cached_child.get("bedtime_enabled_today")
-							bedtime_today_source = cached_child.get("bedtime_today_source")
-							bedtime_today_override_action = cached_child.get("bedtime_today_override_action")
-							bedtime_schedule = cached_child.get("bedtime_schedule")
-							school_time_schedule = cached_child.get("school_time_schedule")
-							daily_limit_schedule = cached_child.get("daily_limit_schedule")
-							_LOGGER.debug(f"Using cached time limit config for {child_name}")
-							break
+				time_limit_config = {}
+				if self._has_recent_read(child_id, "rules"):
+					time_limit_config = {key: cached_child.get(key) for key in ("schedule_today", "schedule_timezone", "schedule_timezone_source")}
+					bedtime_enabled = cached_child.get("bedtime_enabled")
+					school_time_enabled = cached_child.get("school_time_enabled")
+					bedtime_enabled_today_from_rules = cached_child.get("bedtime_enabled_today_from_rules")
+					bedtime_today_source = cached_child.get("bedtime_today_source")
+					bedtime_today_override_action = cached_child.get("bedtime_today_override_action")
+					bedtime_schedule = cached_child.get("bedtime_schedule")
+					school_time_schedule = cached_child.get("school_time_schedule")
+					daily_limit_schedule = cached_child.get("daily_limit_schedule")
 
 			# Fetch applied time limits (lock states and per-device time data)
 			device_lock_states = {}
@@ -661,6 +685,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			bedtime_enabled_today = None
 			schooltime_enabled_today = None
 			applied_limits_fresh = False
+			applied_cache_recent = False
 
 			try:
 				applied_limits_data = await self.client.async_get_applied_time_limits(account_id=child_id)
@@ -675,25 +700,24 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 					f"{len(devices_time_data)} devices with time data, "
 					f"bedtime_today={bedtime_enabled_today}, schooltime_today={schooltime_enabled_today}"
 				)
+				read_at[(child_id, "applied")] = dt_util.now()
 			except SessionExpiredError:
 				raise  # Re-raise to trigger auth notification
 			except Exception as err:
 				_LOGGER.warning(f"Failed to fetch applied time limits for {child_name}: {err}")
-				# Try to recover from last known data cache
-				if self._last_known_data:
-					for cached_child in self._last_known_data.get("children_data", []):
-						if cached_child.get("child_id") == child_id:
-							devices_time_data = cached_child.get("devices_time_data", {})
-							bedtime_enabled_today = cached_child.get("bedtime_enabled_today")
-							schooltime_enabled_today = cached_child.get("school_time_enabled_today")
-							_LOGGER.debug(f"Using cached applied time limits for {child_name}")
-							break
+				device_lock_states = {d["id"]: d.get("locked", False) for d in cached_child.get("devices", [])}
+				applied_cache_recent = self._has_recent_read(child_id, "applied")
+				if applied_cache_recent:
+					devices_time_data = {device_id: dict(values) for device_id, values in cached_child.get("devices_time_data", {}).items()}
+					bedtime_enabled_today = cached_child.get("bedtime_enabled_today_from_applied_limits")
+					schooltime_enabled_today = cached_child.get("school_time_enabled_today")
 
 			# The timeLimit response carries the authoritative per-day bedtime
 			# override (issue #113): action 2/1 for today's day_code directly
 			# states what Google applies. Prefer it over the appliedTimeLimits
 			# window heuristic, which can miss the effective state (e.g. an
 			# "Only today" OFF override leaves no enabled window to detect).
+			bedtime_enabled_today_from_applied_limits = bedtime_enabled_today
 			if bedtime_enabled_today_from_rules is not None:
 				bedtime_enabled_today = bedtime_enabled_today_from_rules
 
@@ -765,36 +789,27 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 
 			# Aggregate daily_limit_enabled from devices
 			# If ANY device has daily_limit enabled, consider it globally enabled
-			daily_limit_enabled = False
-			for device in devices:
-				if device.get("daily_limit_enabled"):
-					daily_limit_enabled = True
-					break
+			daily_limit_enabled = None
+			if applied_limits_fresh or applied_cache_recent:
+				daily_limit_enabled = any(device.get("daily_limit_enabled") for device in devices)
 			_LOGGER.debug(f"Aggregated daily_limit_enabled for {child_name}: {daily_limit_enabled}")
 
 			# Compute daily screen time for this child from the already-fetched
 			# apps/usage data (avoids a duplicate appsandusage API call per child)
-			screen_time = None
-			try:
-				screen_time = await self.client.async_get_daily_screen_time(
-					account_id=child_id, data=apps_usage_data
-				)
-				_LOGGER.debug(
-					f"Successfully fetched screen time for {child_name}: {screen_time['formatted']} "
-					f"({len(screen_time['app_breakdown'])} apps)"
-				)
-			except SessionExpiredError:
-				raise  # Re-raise to trigger auth notification
-			except Exception as err:
-				_LOGGER.warning(f"Failed to fetch screen time data for {child_name}: {err}")
-				# Try to recover from last known data cache
-				if self._last_known_data:
-					for cached_child in self._last_known_data.get("children_data", []):
-						if cached_child.get("child_id") == child_id:
-							screen_time = cached_child.get("screen_time")
-							if screen_time:
-								_LOGGER.debug(f"Using cached screen time for {child_name}")
-							break
+			screen_time = cached_child.get("screen_time") if self._has_recent_read(child_id, "screen") else None
+			if apps_read_ok:
+				try:
+					usage = await self.client.async_get_daily_screen_time(account_id=child_id, data=apps_usage_data)
+					_LOGGER.debug(
+						f"Successfully fetched screen time for {child_name}: {usage['formatted']} "
+						f"({len(usage['app_breakdown'])} apps)"
+					)
+					screen_time = usage
+					read_at[(child_id, "screen")] = read_at[(child_id, "apps")]
+				except SessionExpiredError:
+					raise
+				except Exception as err:
+					_LOGGER.warning(f"Failed to fetch screen time data for {child_name}: {err}")
 
 			# Build per-device usage attribution and effective policy summaries.
 			device_usage_data = _build_device_usage_data(
@@ -877,6 +892,8 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 					# daily overrides. The switches use these instead of the
 					# weekly-only revisions above.
 					"bedtime_enabled_today": bedtime_enabled_today,
+					"bedtime_enabled_today_from_rules": bedtime_enabled_today_from_rules,
+					"bedtime_enabled_today_from_applied_limits": bedtime_enabled_today_from_applied_limits,
 					"bedtime_today_source": bedtime_today_source,
 					"bedtime_today_override_action": bedtime_today_override_action,
 					"schedule_today": time_limit_config.get("schedule_today"),
@@ -895,6 +912,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			for device in devices:
 				self._devices[f"{child_id}_{device['id']}"] = device
 
+		self._read_at = read_at
 		_LOGGER.debug("Successfully updated all Family Link data")
 		return {
 			"family_members": family_members,

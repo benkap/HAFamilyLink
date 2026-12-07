@@ -60,7 +60,7 @@ async def test_unblock_all_apps_fans_out_to_all_children_and_refreshes(
 	await services_hass.services.async_call(
 		DOMAIN,
 		SERVICE_UNBLOCK_ALL_APPS,
-		{},
+		{"all_children": True},
 		blocking=True,
 	)
 
@@ -92,7 +92,7 @@ async def test_unblock_all_apps_all_child_exception_stops_without_refresh(
 		await services_hass.services.async_call(
 			DOMAIN,
 			SERVICE_UNBLOCK_ALL_APPS,
-			{},
+			{"all_children": True},
 			blocking=True,
 		)
 

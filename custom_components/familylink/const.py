@@ -13,6 +13,7 @@ CONF_UPDATE_INTERVAL: Final = "update_interval"
 CONF_TIMEOUT: Final = "timeout"
 CONF_AUTH_URL: Final = "auth_url"  # URL for Docker standalone mode
 CONF_ENABLE_LOCATION_TRACKING: Final = "enable_location_tracking"
+CONF_ALLOWED_USERS: Final = "allowed_users"
 CONF_AUTO_REFRESH_LOCATION: Final = "auto_refresh_location_when_stale"
 CONF_LOCATION_INTERVAL: Final = "location_update_interval"
 CONF_LOCATION_MAX_AGE: Final = "location_max_age"

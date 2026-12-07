@@ -154,7 +154,7 @@ async def test_service_calls_raise_when_client_is_not_connected(
 		(SERVICE_UNBLOCK_APP, "async_unblock_app"),
 	],
 )
-async def test_app_services_apply_to_all_children_when_no_target_is_provided(
+async def test_app_services_apply_to_all_children_when_requested(
 	services_hass, harness_coordinator, service, client_method
 ):
 	"""App block/unblock services fan out to every supervised child."""
@@ -166,7 +166,7 @@ async def test_app_services_apply_to_all_children_when_no_target_is_provided(
 	await services_hass.services.async_call(
 		DOMAIN,
 		service,
-		{"package_name": "com.example.app"},
+		{"package_name": "com.example.app", "all_children": True},
 		blocking=True,
 	)
 
@@ -200,7 +200,7 @@ async def test_app_services_refresh_after_partial_all_child_failure(
 	await services_hass.services.async_call(
 		DOMAIN,
 		service,
-		{"package_name": "com.example.app"},
+		{"package_name": "com.example.app", "all_children": True},
 		blocking=True,
 	)
 
@@ -237,7 +237,7 @@ async def test_app_services_bubble_all_child_exceptions_without_refresh(
 		await services_hass.services.async_call(
 			DOMAIN,
 			service,
-			{"package_name": "com.example.app"},
+			{"package_name": "com.example.app", "all_children": True},
 			blocking=True,
 		)
 

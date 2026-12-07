@@ -7,6 +7,7 @@
         "data": {
 	          "update_interval": "מרווח עדכון (שניות)",
 	          "timeout": "זמן תפוגה של בקשה (שניות)",
+	          "allowed_users": "משתמשים המורשים לשלוט ב־Family Link",
 	          "enable_location_tracking": "אפשר מעקב מיקום GPS",
 	          "auto_refresh_location_when_stale": "רענון אוטומטי כשהמיקום ישן",
 	          "location_update_interval": "מרווח בדיקת מיקום (שניות)",
@@ -15,6 +16,7 @@
 	        },
 	        "data_description": {
 	          "update_interval": "באיזו תדירות לאסוף נתונים מגוגל (30–3600 שניות)",
+	          "allowed_users": "השאירו ריק כדי להשתמש בהרשאות הישויות של Home Assistant. מנהלי מערכת ואוטומציות מערכת מורשים תמיד.",
 	          "enable_location_tracking": "הפעלת ישויות מיקום וקריאת המיקום השמור בגוגל. כבוי כברירת מחדל.",
 	          "auto_refresh_location_when_stale": "בקשת מיקום חדש כשהמידע ישן מדי. עשויה להעיר את המכשיר, לצרוך סוללה או להציג התראה של גוגל. דורש הפעלת מעקב מיקום.",
 	          "location_update_interval": "בדיקת מיקום בכל 30–3600 שניות, בנפרד מבדיקות השימוש וההגבלות.",

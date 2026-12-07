@@ -7,6 +7,7 @@
 				"data": {
 						"update_interval": "Update Interval (seconds)",
 						"timeout": "Request Timeout (seconds)",
+						"allowed_users": "Users allowed to control Family Link",
 						"enable_location_tracking": "Enable GPS location tracking",
 						"auto_refresh_location_when_stale": "Automatically refresh when stale",
 						"location_update_interval": "Location check interval (seconds)",
@@ -15,6 +16,7 @@
 					},
 					"data_description": {
 						"update_interval": "How often to fetch data from Google (30-3600 seconds)",
+						"allowed_users": "Leave empty to use Home Assistant's entity permissions. Administrators and system automations are always allowed.",
 						"enable_location_tracking": "Enable location entities and cached reads from Google. Disabled by default.",
 						"auto_refresh_location_when_stale": "Ask the device for a new fix when its location is too old. May wake the device, use battery, or show a Google notification. Requires location tracking.",
 						"location_update_interval": "Check location every 30–3600 seconds, independently of usage and policy polling.",

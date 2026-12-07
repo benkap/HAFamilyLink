@@ -173,7 +173,7 @@ async def test_ring_device_requires_device_id_before_dispatch(
 @pytest.mark.parametrize(
 	("service", "payload", "client_method"),
 	[
-		(SERVICE_BLOCK_APP, {"package_name": "com.example.app"}, "async_block_app"),
+		(SERVICE_BLOCK_APP, {"package_name": "com.example.app", "all_children": True}, "async_block_app"),
 	],
 )
 async def test_all_child_lookup_failure_bubbles_without_refresh(
@@ -214,7 +214,7 @@ async def test_school_block_continues_after_one_child_write_failure(
 	await services_hass.services.async_call(
 		DOMAIN,
 		SERVICE_BLOCK_DEVICE_FOR_SCHOOL,
-		{"whitelist": ["com.spotify.music"]},
+		{"whitelist": ["com.spotify.music"], "all_children": True},
 		blocking=True,
 	)
 

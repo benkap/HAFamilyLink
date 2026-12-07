@@ -102,7 +102,7 @@ async def test_update_data_returns_last_known_data_for_unexpected_exception(
 	"""Unexpected non-FamilyLink fetch errors keep the cached payload alive."""
 	coordinator = _coordinator(hass, mock_config_entry)
 	cached_data = deepcopy(sample_coordinator_data)
-	coordinator._last_known_data = cached_data
+	coordinator._remember_data(cached_data)
 	coordinator._async_fetch_data = AsyncMock(side_effect=ValueError("weird failure"))
 
 	result = await coordinator._async_update_data()

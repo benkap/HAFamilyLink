@@ -204,7 +204,7 @@ async def test_set_app_daily_limit_fans_out_to_all_children_after_mixed_results(
 	await services_hass.services.async_call(
 		DOMAIN,
 		SERVICE_SET_APP_DAILY_LIMIT,
-		{"package_name": "com.example.app", "minutes": 45},
+		{"package_name": "com.example.app", "minutes": 45, "all_children": True},
 		blocking=True,
 	)
 
@@ -236,7 +236,7 @@ async def test_set_app_daily_limit_all_child_exception_stops_without_refresh(
 		await services_hass.services.async_call(
 			DOMAIN,
 			SERVICE_SET_APP_DAILY_LIMIT,
-			{"package_name": "com.example.app", "minutes": 45},
+			{"package_name": "com.example.app", "minutes": 45, "all_children": True},
 			blocking=True,
 		)
 

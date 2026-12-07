@@ -542,7 +542,7 @@ def test_schedule_service_without_target_uses_client_default_child_resolution():
 		("familylink", "set_daily_limit_schedule")
 	]["handler"]
 
-	asyncio.run(handler(types.SimpleNamespace(data={
+	asyncio.run(handler(types.SimpleNamespace(context=types.SimpleNamespace(user_id=None), data={
 		"day": "2",
 		"daily_minutes": 45,
 	})))
@@ -577,7 +577,7 @@ def test_schedule_service_refreshes_after_partial_write_failure():
 	]["handler"]
 
 	with pytest.raises(api.ScheduleUpdatePartialError):
-		asyncio.run(handler(types.SimpleNamespace(data={
+		asyncio.run(handler(types.SimpleNamespace(context=types.SimpleNamespace(user_id=None), data={
 			"day": "1",
 			"start_time": "21:00",
 			"end_time": "06:30",
