@@ -55,6 +55,9 @@ home-assistant_v2.db
 familylink_cookies.json
 *.cookies
 
+# Local planning notes
+/.local/
+
 # OS
 .DS_Store
 Thumbs.db
