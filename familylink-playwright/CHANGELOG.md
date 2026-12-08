@@ -4,6 +4,15 @@ All notable changes to the Google Family Link Auth Add-on will be documented in 
 
 ## [Unreleased]
 
+## [1.7.4] - 2026-12-08
+
+### Fixed
+- Installed libatomic so Playwright can install Chromium in the auth images.
+- Built arm64 auth images on native runners.
+
+### Changed
+- Updated the auth runtime to cryptography 50.0.2.
+
 ## [1.7.3] - 2026-08-13
 
 ### Security
